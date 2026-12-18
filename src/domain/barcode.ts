@@ -68,21 +68,115 @@ export function isValidBarcode(code: string): boolean {
   return /^[0-9A-Za-z\-.$/+%]+$/.test(code)
 }
 
-/** EAN-13 check digit. Returns null when the code is not 13 digits. */
-export function ean13CheckDigit(first12: string): number | null {
-  if (!/^\d{12}$/.test(first12)) return null
+/**
+ * GS1 modulo-10 check digit for a payload (everything except the check digit).
+ * Works from the right, so it covers EAN-8, UPC-A, EAN-13 and GTIN-14.
+ */
+export function gtinCheckDigit(payload: string): number | null {
+  if (!/^\d+$/.test(payload)) return null
   let sum = 0
-  for (let i = 0; i < 12; i++) {
-    const d = first12.charCodeAt(i) - 48
-    // Odd positions weigh 1, even weigh 3 in EAN-13.
-    sum += i % 2 === 0 ? d : d * 3
+  let weight = 3
+  for (let i = payload.length - 1; i >= 0; i--) {
+    sum += (payload.charCodeAt(i) - 48) * weight
+    weight = weight === 3 ? 1 : 3
   }
   return (10 - (sum % 10)) % 10
 }
 
+export function isValidGtin(code: string): boolean {
+  if (!/^(?:\d{8}|\d{12}|\d{13}|\d{14})$/.test(code)) return false
+  const check = code.charCodeAt(code.length - 1) - 48
+  return gtinCheckDigit(code.slice(0, -1)) === check
+}
+
+/** EAN-13 check digit. Returns null when the code is not 13 digits. */
+export function ean13CheckDigit(first12: string): number | null {
+  if (!/^\d{12}$/.test(first12)) return null
+  return gtinCheckDigit(first12)
+}
+
 export function isValidEan13(code: string): boolean {
-  if (!/^\d{13}$/.test(code)) return false
-  return ean13CheckDigit(code.slice(0, 12)) === code.charCodeAt(12) - 48
+  return /^\d{13}$/.test(code) && isValidGtin(code)
+}
+
+/** Expand an 8-digit UPC-E code to its 12-digit UPC-A equivalent. */
+export function expandUpcE(code: string): string | null {
+  if (!/^\d{8}$/.test(code)) return null
+  const numberSystem = code[0]
+  if (numberSystem !== '0' && numberSystem !== '1') return null
+  const d1 = code[1]!
+  const d2 = code[2]!
+  const d3 = code[3]!
+  const d4 = code[4]!
+  const d5 = code[5]!
+  const d6 = code[6]!
+  let body: string
+  if (d6 === '0' || d6 === '1' || d6 === '2') {
+    body = `${d1}${d2}${d6}0000${d3}${d4}${d5}`
+  } else if (d6 === '3') {
+    body = `${d1}${d2}${d3}00000${d4}${d5}`
+  } else if (d6 === '4') {
+    body = `${d1}${d2}${d3}${d4}00000${d5}`
+  } else {
+    body = `${d1}${d2}${d3}${d4}${d5}0000${d6}`
+  }
+  return `${numberSystem}${body}`
+}
+
+export function isValidUpcE(code: string): boolean {
+  if (!/^\d{8}$/.test(code)) return false
+  const body = expandUpcE(code)
+  if (!body) return false
+  return isValidGtin(body + code[7])
+}
+
+/**
+ * Is a decoder's result a plausible retail barcode?
+ *
+ * Cameras occasionally invent one-off reads from blur, glare or a partial
+ * barcode. Before a scan goes to the cart or the barcode field it must pass the
+ * format's own rules — check digits for EAN/UPC, valid alphabet for Code39/128
+ * — so a single noisy frame cannot become a random product code.
+ */
+export function isPlausibleScan(raw: string, format: string): boolean {
+  const text = raw.trim()
+  if (!text) return false
+  const code = normalizeBarcode(text)
+  if (!isValidBarcode(code)) return false
+
+  const kind = format.toLowerCase().replace(/[-_\s]/g, '')
+  switch (kind) {
+    case 'ean13':
+      return /^\d{13}$/.test(text) && isValidGtin(text)
+    case 'ean8':
+      return /^\d{8}$/.test(text) && isValidGtin(text)
+    case 'upca':
+      return /^\d{12}$/.test(text) && isValidGtin(text)
+    case 'upce':
+      // Some decoders expand UPC-E to its 12-digit UPC-A equivalent while
+      // still reporting the UPC-E format.
+      return (
+        isValidUpcE(text) || (/^\d{12}$/.test(text) && isValidGtin(text))
+      )
+    case 'itf': {
+      if (!/^\d{6,14}$/.test(text) || text.length % 2 !== 0) return false
+      return (
+        gtinCheckDigit(text.slice(0, -1)) ===
+        text.charCodeAt(text.length - 1) - 48
+      )
+    }
+    case 'code39':
+      return code.length >= 4 && /^[0-9A-Z\-.$/+% ]+$/.test(text)
+    case 'code128':
+    case 'code93':
+      return code.length >= 4
+    case 'codabar':
+      return code.length >= 4 && /^[0-9A-D\-.$/+:]+$/.test(text)
+    case 'none':
+      return false
+    default:
+      return true
+  }
 }
 
 /**

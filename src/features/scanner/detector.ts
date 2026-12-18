@@ -1,5 +1,9 @@
 import type { ReadInputBarcodeFormat } from 'zxing-wasm/reader'
-import { DETECTOR_FORMATS, normalizeBarcode } from '@/domain/barcode'
+import {
+  DETECTOR_FORMATS,
+  isPlausibleScan,
+  normalizeBarcode,
+} from '@/domain/barcode'
 
 /**
  * Barcode decoding.
@@ -38,6 +42,48 @@ export function hasNativeDetector(): boolean {
   return getNativeCtor() !== null
 }
 
+const NATIVE_TIMEOUT_MS = 1500
+const TIMED_OUT = Symbol('native-timeout')
+
+// Keep one detector for the whole page. Constructing one per frame was
+// wasteful, and on some Android builds a hanging native `detect()` promise
+// stalled the scan loop forever. After a timeout or repeated errors we switch
+// to the bundled WASM decoder for the rest of the session.
+let nativeDetectorKey = ''
+let nativeDetectorPromise: Promise<NativeBarcodeDetector | null> | null = null
+let nativeDisabled = false
+let nativeFailures = 0
+
+function getNativeDetector(
+  formats: readonly string[],
+): Promise<NativeBarcodeDetector | null> {
+  if (nativeDisabled) return Promise.resolve(null)
+  const key = formats.join(',')
+  if (nativeDetectorPromise && nativeDetectorKey === key) return nativeDetectorPromise
+  nativeDetectorKey = key
+  nativeDetectorPromise = (async () => {
+    const Ctor = getNativeCtor()
+    if (!Ctor) return null
+    try {
+      let usable = [...formats]
+      if (typeof Ctor.getSupportedFormats === 'function') {
+        const supported = await Ctor.getSupportedFormats()
+        const allowed = new Set(supported)
+        usable = usable.filter((format) => allowed.has(format))
+        if (usable.length === 0) {
+          nativeDisabled = true
+          return null
+        }
+      }
+      return new Ctor({ formats: usable })
+    } catch {
+      nativeDisabled = true
+      return null
+    }
+  })()
+  return nativeDetectorPromise
+}
+
 /**
  * Tell the decoder where the bundled `.wasm` lives.
  *
@@ -61,7 +107,14 @@ async function initWasm(): Promise<typeof import('zxing-wasm/reader')> {
 let wasmReady: Promise<typeof import('zxing-wasm/reader')> | null = null
 
 function getWasmReader() {
-  wasmReady ??= initWasm()
+  if (!wasmReady) {
+    wasmReady = initWasm().catch((err) => {
+      // Do not cache a failed import: the next frame may retry after a network
+      // or cache hiccup.
+      wasmReady = null
+      throw err
+    })
+  }
   return wasmReady
 }
 
@@ -70,17 +123,33 @@ export async function decodeFrame(
   source: CanvasImageSource,
   formats: readonly string[],
 ): Promise<DecodedBarcode | null> {
-  const Ctor = getNativeCtor()
-  if (Ctor) {
-    try {
-      const detector = new Ctor({ formats: [...formats] })
-      const found = await detector.detect(source)
-      const hit = found.find((r) => r.rawValue)
-      if (hit) return { code: normalizeBarcode(hit.rawValue), format: hit.format }
-      return null
-    } catch {
-      // Some browsers expose the constructor but throw on unsupported formats.
-      // Fall through to WASM rather than failing the scan.
+  if (!nativeDisabled && getNativeCtor()) {
+    const detector = await getNativeDetector(formats)
+    if (detector) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      try {
+        const timedOut = new Promise<typeof TIMED_OUT>((resolve) => {
+          timer = setTimeout(() => resolve(TIMED_OUT), NATIVE_TIMEOUT_MS)
+        })
+        const found = await Promise.race([detector.detect(source), timedOut])
+        if (timer !== undefined) clearTimeout(timer)
+        if (found === TIMED_OUT) {
+          // A stuck native detector would otherwise freeze the loop. Use the
+          // bundled decoder from now on rather than retrying every frame.
+          nativeDisabled = true
+        } else {
+          const hit = found.find(
+            (r) => r.rawValue && isPlausibleScan(r.rawValue, r.format),
+          )
+          if (hit) return { code: normalizeBarcode(hit.rawValue), format: hit.format }
+          return null
+        }
+      } catch {
+        if (timer !== undefined) clearTimeout(timer)
+        nativeFailures += 1
+        if (nativeFailures >= 2) nativeDisabled = true
+        // Fall through to WASM rather than failing the scan.
+      }
     }
   }
 
@@ -92,9 +161,19 @@ export async function decodeFrame(
     const zxing = await getWasmReader()
     const results = await zxing.readBarcodesFromImageData(data, {
       tryHarder: true,
+      // Extended Code39 turns character pairs into symbols, which is another
+      // source of codes that look nothing like the printed label.
+      tryCode39ExtendedMode: false,
+      returnErrors: false,
+      // We only need the item in front of the lens. Searching for the default
+      // 255 symbols made low-end Android phones crawl on every camera frame.
+      maxNumberOfSymbols: 1,
+      tryInvert: false,
       formats: formats.map(mapFormatForZxing),
     })
-    const hit = results.find((r) => r.text)
+    const hit = results.find(
+      (r) => r.isValid && r.text && isPlausibleScan(r.text, r.format),
+    )
     if (hit) return { code: normalizeBarcode(hit.text), format: hit.format }
   } catch (err) {
     if (import.meta.env.DEV) console.warn('wasm decode failed', err)

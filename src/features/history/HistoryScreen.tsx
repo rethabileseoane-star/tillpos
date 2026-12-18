@@ -67,12 +67,11 @@ export function HistoryScreen() {
   }, [creditPayments])
 
   const staffNames = useMemo(() => {
-    if (!isOwner) return []
     const names = new Set<string>()
     for (const account of accounts) names.add(account.name)
     for (const sale of allSales) names.add(sale.cashierName?.trim() || UNASSIGNED)
     return [...names].sort((a, b) => a.localeCompare(b))
-  }, [accounts, allSales, isOwner])
+  }, [accounts, allSales])
   const activeFilter = staffNames.includes(cashierFilter) ? cashierFilter : 'all'
   const shownSales = useMemo(() => {
     if (activeFilter === 'all') return sales
@@ -108,9 +107,7 @@ export function HistoryScreen() {
           <div>
             <h1 className="text-xl font-bold text-surface-900">Sales</h1>
             <p className="text-[11px] text-surface-600">
-              {isOwner
-                ? 'Every sale by cashier, and the credit book'
-                : "Today's sales · amounts hidden"}
+              Every sale by cashier, and the credit book
             </p>
           </div>
           {isOwner && (
@@ -128,71 +125,52 @@ export function HistoryScreen() {
           )}
         </div>
 
-        {isOwner ? (
-          <>
-            <input
-              type="date"
-              value={date}
-              max={today}
-              onChange={(e) => setDate(e.target.value || today)}
-              className="field mt-3 font-mono"
-            />
-            <label className="mt-2 block">
-              <span className="text-[10px] uppercase tracking-wider text-surface-600">
-                Cashier
-              </span>
-              <select
-                value={activeFilter}
-                onChange={(e) => {
-                  setCashierFilter(e.target.value)
-                  setOpenSaleId(null)
-                }}
-                className="field mt-1 font-mono"
-              >
-                <option value="all">All staff</option>
-                {staffNames.map((name) => (
-                  <option key={name} value={name}>{name}</option>
-                ))}
-              </select>
-            </label>
-          </>
-        ) : (
-          <div className="mt-3 rounded-xl border border-surface-300 bg-ice-200/70 px-3 py-2 font-mono text-sm text-surface-600">
-            Today · {today}
-          </div>
-        )}
+        <input
+          type="date"
+          value={date}
+          max={today}
+          onChange={(e) => {
+            setDate(e.target.value || today)
+            setOpenSaleId(null)
+          }}
+          className="field mt-3 font-mono"
+        />
+        <label className="mt-2 block">
+          <span className="text-[10px] uppercase tracking-wider text-surface-600">
+            Cashier
+          </span>
+          <select
+            value={activeFilter}
+            onChange={(e) => {
+              setCashierFilter(e.target.value)
+              setOpenSaleId(null)
+            }}
+            className="field mt-1 font-mono"
+          >
+            <option value="all">All staff</option>
+            {staffNames.map((name) => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </select>
+        </label>
 
         <div className="mt-3 grid grid-cols-2 gap-2">
           <div className="card !p-2.5">
             <p className="text-[10px] uppercase tracking-wider text-surface-600">Sales</p>
             <p className="font-mono text-lg font-semibold">{totals.count}</p>
           </div>
-          {isOwner ? (
-            <div className="card !p-2.5">
-              <p className="text-[10px] uppercase tracking-wider text-surface-600">Net sales</p>
-              <p className="font-mono text-lg font-semibold text-cyan-600">
-                {formatMaluti(totals.net)}
-              </p>
-            </div>
-          ) : (
-            <div className="card !p-2.5">
-              <p className="text-[10px] uppercase tracking-wider text-surface-600">On credit</p>
-              <p className="font-mono text-lg font-semibold">{totals.creditCount}</p>
-            </div>
-          )}
-          {isOwner ? (
-            <div className="card !p-2.5">
-              <p className="text-[10px] uppercase tracking-wider text-surface-600">Owed now</p>
-              <p className="font-mono text-lg font-semibold text-surface-700">
-                {formatMaluti(owed)}
-              </p>
-            </div>
-          ) : (
-            <div className="card !p-2.5">
-              <p className="text-[10px] uppercase tracking-wider text-surface-600">Credit book</p>
-              <p className="font-mono text-lg font-semibold">{book.length} open</p>
-            </div>
-          )}
+          <div className="card !p-2.5">
+            <p className="text-[10px] uppercase tracking-wider text-surface-600">Net sales</p>
+            <p className="font-mono text-lg font-semibold text-cyan-600">
+              {formatMaluti(totals.net)}
+            </p>
+          </div>
+          <div className="card !p-2.5">
+            <p className="text-[10px] uppercase tracking-wider text-surface-600">Owed now</p>
+            <p className="font-mono text-lg font-semibold text-surface-700">
+              {formatMaluti(owed)}
+            </p>
+          </div>
           <div className="card !p-2.5">
             <p className="text-[10px] uppercase tracking-wider text-surface-600">Voided</p>
             <p className="font-mono text-lg font-semibold text-surface-700">{totals.voidCount}</p>
@@ -206,9 +184,7 @@ export function HistoryScreen() {
           <span>
             <span className="block text-sm font-semibold text-cyan-600">Credit book</span>
             <span className="block text-[11px] text-surface-600">
-              {isOwner
-                ? `${book.length} open · ${formatMaluti(owed)} owed`
-                : `${book.length} open · take a payment or write one off`}
+              {book.length} open · {formatMaluti(owed)} owed
             </span>
           </span>
           <span className="font-mono text-xs text-cyan-600">Open ›</span>
@@ -259,23 +235,21 @@ export function HistoryScreen() {
                           : 'Cashier: Unassigned'}
                         {credit && sale.customerName ? ` · ${sale.customerName}` : ''}
                       </p>
-                      {isOwner && credit && balance > 0 && (
+                      {credit && balance > 0 && (
                         <p className="mt-0.5 text-[11px] text-surface-700">
                           {formatMaluti(balance)} still owed
                         </p>
                       )}
                     </div>
-                    {isOwner && (
-                      <p
-                        className={`shrink-0 font-mono text-lg font-semibold ${
-                          sale.status === 'voided'
-                            ? 'text-surface-500 line-through'
-                            : 'text-cyan-600'
-                        }`}
-                      >
-                        {formatMaluti(sale.total)}
-                      </p>
-                    )}
+                    <p
+                      className={`shrink-0 font-mono text-lg font-semibold ${
+                        sale.status === 'voided'
+                          ? 'text-surface-500 line-through'
+                          : 'text-cyan-600'
+                      }`}
+                    >
+                      {formatMaluti(sale.total)}
+                    </p>
                   </div>
                 </button>
 
@@ -293,7 +267,7 @@ export function HistoryScreen() {
           })}
           {shownSales.length === 0 && (
             <li className="py-8 text-center text-sm text-surface-500">
-              {isOwner && activeFilter !== 'all'
+              {activeFilter !== 'all'
                 ? `No sales by ${activeFilter} on ${date}`
                 : `No sales on ${date}`}
             </li>
@@ -304,7 +278,6 @@ export function HistoryScreen() {
           <CreditBookSheet
             rows={book}
             lastPayments={lastPaymentBySale}
-            isOwner={isOwner}
             owed={owed}
             onClose={() => setCreditOpen(false)}
             onPay={setPayRow}
@@ -381,9 +354,7 @@ function SaleDetail({
             <span className="min-w-0 flex-1 truncate text-surface-600">
               {l.qty} × {l.name}
             </span>
-            {isOwner && (
-              <span className="font-mono text-surface-600">{formatMaluti(l.lineTotal)}</span>
-            )}
+            <span className="font-mono text-surface-600">{formatMaluti(l.lineTotal)}</span>
           </li>
         ))}
       </ul>
@@ -410,66 +381,62 @@ function SaleDetail({
           </div>
         )}
 
-        {isOwner && (
+        <div className="flex justify-between">
+          <span className="text-surface-600">Subtotal</span>
+          <span className="font-mono text-surface-900">{formatMaluti(sale.subtotal)}</span>
+        </div>
+        {(sale.tabApplied ?? 0) > 0 && (
+          <div className="flex justify-between text-surface-600">
+            <span>Paid from tab</span>
+            <span className="font-mono text-cyan-600">
+              {formatMaluti(sale.tabApplied ?? 0)}
+            </span>
+          </div>
+        )}
+        {sale.amountTendered !== null && (
           <>
-            <div className="flex justify-between">
-              <span className="text-surface-600">Subtotal</span>
-              <span className="font-mono text-surface-900">{formatMaluti(sale.subtotal)}</span>
+            <div className="flex justify-between text-surface-600">
+              <span>Cash received</span>
+              <span className="font-mono text-surface-900">{formatMaluti(sale.amountTendered)}</span>
             </div>
-            {(sale.tabApplied ?? 0) > 0 && (
-              <div className="flex justify-between text-surface-600">
-                <span>Paid from tab</span>
-                <span className="font-mono text-cyan-600">
-                  {formatMaluti(sale.tabApplied ?? 0)}
-                </span>
-              </div>
-            )}
-            {sale.amountTendered !== null && (
-              <>
-                <div className="flex justify-between text-surface-600">
-                  <span>Cash received</span>
-                  <span className="font-mono text-surface-900">{formatMaluti(sale.amountTendered)}</span>
-                </div>
-                <div className="flex justify-between text-surface-600">
-                  <span>Cash change</span>
-                  <span className="font-mono text-surface-900">{formatMaluti(cashChange)}</span>
-                </div>
-              </>
-            )}
-            {(sale.tabChangeKept ?? 0) > 0 && (
-              <div className="flex justify-between text-surface-600">
-                <span>Change kept on tab</span>
-                <span className="font-mono text-cyan-600">
-                  {formatMaluti(sale.tabChangeKept ?? 0)}
-                </span>
-              </div>
-            )}
-            {credit && sale.status === 'completed' && (
-              <>
-                <div className="flex justify-between text-surface-600">
-                  <span>Paid so far</span>
-                  <span className="font-mono text-surface-900">{formatMaluti(paid)}</span>
-                </div>
-                <div className="flex justify-between text-surface-600">
-                  <span>Balance</span>
-                  <span className="font-mono text-surface-900">{formatMaluti(balance)}</span>
-                </div>
-              </>
-            )}
-            {credit && sale.status === 'voided' && (
-              <div className="flex justify-between text-surface-600">
-                <span>Refunded</span>
-                <span className="font-mono text-surface-900">{formatMaluti(paid)}</span>
-              </div>
-            )}
-            <div className="mt-1 flex justify-between font-semibold">
-              <span>Total</span>
-              <span className="font-mono text-cyan-600">{formatMaluti(sale.total)}</span>
+            <div className="flex justify-between text-surface-600">
+              <span>Cash change</span>
+              <span className="font-mono text-surface-900">{formatMaluti(cashChange)}</span>
             </div>
           </>
         )}
+        {(sale.tabChangeKept ?? 0) > 0 && (
+          <div className="flex justify-between text-surface-600">
+            <span>Change kept on tab</span>
+            <span className="font-mono text-cyan-600">
+              {formatMaluti(sale.tabChangeKept ?? 0)}
+            </span>
+          </div>
+        )}
+        {credit && sale.status === 'completed' && (
+          <>
+            <div className="flex justify-between text-surface-600">
+              <span>Paid so far</span>
+              <span className="font-mono text-surface-900">{formatMaluti(paid)}</span>
+            </div>
+            <div className="flex justify-between text-surface-600">
+              <span>Balance</span>
+              <span className="font-mono text-surface-900">{formatMaluti(balance)}</span>
+            </div>
+          </>
+        )}
+        {credit && sale.status === 'voided' && (
+          <div className="flex justify-between text-surface-600">
+            <span>Refunded</span>
+            <span className="font-mono text-surface-900">{formatMaluti(paid)}</span>
+          </div>
+        )}
+        <div className="mt-1 flex justify-between font-semibold">
+          <span>Total</span>
+          <span className="font-mono text-cyan-600">{formatMaluti(sale.total)}</span>
+        </div>
 
-        {isOwner && payments.length > 0 && (
+        {payments.length > 0 && (
           <div className="mt-2 rounded-lg border border-surface-300 bg-ice-200/50 p-2">
             <p className="text-[10px] uppercase tracking-wider text-surface-600">
               Credit payments received
@@ -503,11 +470,9 @@ function SaleDetail({
 
         {writtenOff && (
           <p className="mt-2 rounded-lg bg-surface-300 px-2.5 py-2 text-[11px] text-surface-700">
-            {isOwner
-              ? writtenOffAmount > 0
-                ? `Written off ${formatMaluti(writtenOffAmount)}`
-                : 'Written off · recovered in full'
-              : 'Written off'}
+            {writtenOffAmount > 0
+              ? `Written off ${formatMaluti(writtenOffAmount)}`
+              : 'Written off · recovered in full'}
             {sale.writeOffReason ? ` · ${sale.writeOffReason}` : ''}
             {sale.writtenOffBy ? ` · by ${sale.writtenOffBy}` : ''}
           </p>
@@ -557,7 +522,6 @@ function SaleDetail({
 function CreditBookSheet({
   rows,
   lastPayments,
-  isOwner,
   owed,
   onClose,
   onPay,
@@ -565,7 +529,6 @@ function CreditBookSheet({
 }: {
   rows: CreditRow[]
   lastPayments: Map<string, CashMovement>
-  isOwner: boolean
   owed: number
   onClose: () => void
   onPay: (row: CreditRow) => void
@@ -583,7 +546,7 @@ function CreditBookSheet({
           <div>
             <h2 className="text-lg font-bold text-surface-900">Credit book</h2>
             <p className="text-[11px] text-surface-600">
-              {rows.length} open{isOwner ? ` · ${formatMaluti(owed)} owed` : ''}
+              {rows.length} open · {formatMaluti(owed)} owed
             </p>
           </div>
           <button className="text-xs text-surface-600 underline" onClick={onClose}>
@@ -608,7 +571,7 @@ function CreditBookSheet({
                     <p className="mt-0.5 text-[11px] text-surface-500">
                       Sold by {row.sale.cashierName?.trim() || 'Unassigned'}
                     </p>
-                    {isOwner && lastPayment && (
+                    {lastPayment && (
                       <p className="mt-0.5 text-[11px] text-surface-500">
                         Last payment {lastPayment.businessDate} ·{' '}
                         {lastPayment.staffName?.trim() || 'Not recorded'}

@@ -18,8 +18,13 @@ import {
 import {
   barcodeVariants,
   ean13CheckDigit,
+  expandUpcE,
+  gtinCheckDigit,
+  isPlausibleScan,
   isValidBarcode,
   isValidEan13,
+  isValidGtin,
+  isValidUpcE,
   normalizeBarcode,
 } from '../src/domain/barcode'
 import {
@@ -203,6 +208,36 @@ check('computes the EAN-13 check digit', () => {
   assert.equal(ean13CheckDigit('400638133393'), 1)
   assert.equal(isValidEan13('4006381333931'), true)
   assert.equal(isValidEan13('4006381333939'), false)
+})
+check('GS1 check digits cover EAN-8, UPC-A, UPC-E and GTIN-14', () => {
+  assert.equal(gtinCheckDigit('9638507'), 4)
+  assert.equal(isValidGtin('96385074'), true)
+  assert.equal(isValidGtin('96385075'), false)
+  assert.equal(isValidGtin('036000291452'), true)
+  assert.equal(isValidGtin('036000291453'), false)
+  assert.equal(expandUpcE('01234565'), '01234500006')
+  assert.equal(isValidUpcE('01234565'), true)
+  assert.equal(isValidUpcE('01234566'), false)
+  assert.equal(isValidGtin('12345678901231'), true)
+  assert.equal(isValidGtin('12345678901232'), false)
+})
+check('plausible scans reject corrupted and non-barcode reads', () => {
+  // Native API and zxing spell format names differently.
+  assert.equal(isPlausibleScan('4006381333931', 'ean_13'), true)
+  assert.equal(isPlausibleScan('4006381333931', 'EAN-13'), true)
+  assert.equal(isPlausibleScan('4006381333939', 'ean_13'), false)
+  assert.equal(isPlausibleScan('4006381333931', 'upc_a'), false)
+  assert.equal(isPlausibleScan('96385074', 'ean_8'), true)
+  assert.equal(isPlausibleScan('036000291452', 'upc_a'), true)
+  assert.equal(isPlausibleScan('01234565', 'UPC-E'), true)
+  assert.equal(isPlausibleScan('12345678901231', 'ITF'), true)
+  assert.equal(isPlausibleScan('12345678901232', 'ITF'), false)
+  assert.equal(isPlausibleScan('12345', 'ITF'), false)
+  assert.equal(isPlausibleScan('ABC-123', 'code_39'), true)
+  assert.equal(isPlausibleScan('abc-123', 'code_39'), false)
+  assert.equal(isPlausibleScan('AB', 'code_39'), false)
+  assert.equal(isPlausibleScan('SHOP-001', 'Code128'), true)
+  assert.equal(isPlausibleScan('bad code!', 'Code128'), false)
 })
 
 console.log('cart')

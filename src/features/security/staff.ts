@@ -1,4 +1,5 @@
 import { getSetting, setSetting } from '@/db'
+import { newId } from '@/domain/id'
 import {
   loadCredential,
   parseCredentialValue,
@@ -162,7 +163,7 @@ export function cloneOwnerForShop(owner: StaffAccount): StaffAccount {
   const now = Date.now()
   return {
     ...owner,
-    id: crypto.randomUUID(),
+    id: newId(),
     role: 'owner',
     createdAt: now,
     updatedAt: now,
@@ -279,7 +280,7 @@ export async function addCashier(
 
   const now = Date.now()
   const cashier: StaffAccount = {
-    id: crypto.randomUUID(),
+    id: newId(),
     name: clean,
     role: 'cashier',
     credential: await createCredential(kind, secret),

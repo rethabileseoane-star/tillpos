@@ -1,3 +1,4 @@
+import { newId } from '@/domain/id'
 import type { Cents } from '@/domain/money'
 import type { Product } from '@/db/types'
 
@@ -80,7 +81,7 @@ export function addAdHoc(
   }
   return [
     {
-      key: crypto.randomUUID(),
+      key: newId(),
       productId: null,
       barcode: input.barcode,
       name: input.name,

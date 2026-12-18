@@ -16,7 +16,7 @@ import { importProducts, exportProductsCsv } from '../src/features/catalog/csvIm
 import { exportCatalogPdf } from '../src/features/catalog/exportCatalogPdf'
 import { exportDaySalesPdf } from '../src/features/reports/exportDayPdf'
 import { csvBlobToPdf } from '../src/features/reports/exportPdf'
-import { commitSale, voidSale, adjustStock, businessDate } from '../src/features/sales/salesService'
+import { commitSale, voidSale, adjustStock, addStock, businessDate } from '../src/features/sales/salesService'
 import {
   buyStock,
   cashBalance,
@@ -674,6 +674,24 @@ async function main() {
     const moves = await db.stockMovements.where('productId').equals(sugar.id).count()
     await adjustStock(sugar.id, 55, 'again')
     assert.equal(await db.stockMovements.where('productId').equals(sugar.id).count(), moves)
+  })
+
+  await check('addStock adds to the current balance and appends a movement', async () => {
+    const sugar = (await productByBarcode('6001234567892'))!
+    const movesBefore = await db.stockMovements.where('productId').equals(sugar.id).count()
+    await addStock(sugar.id, 7, 'Stock added by Thabo')
+    const after = (await productByBarcode('6001234567892'))!
+    assert.equal(after.stockQty, 62)
+    assert.equal(await ledgerSum(sugar.id), 62)
+    assert.equal(
+      await db.stockMovements.where('productId').equals(sugar.id).count(),
+      movesBefore + 1,
+      'no movement appended',
+    )
+    await assert.rejects(addStock(sugar.id, 0, 'bad'), /greater than zero/i)
+    await assert.rejects(addStock(sugar.id, 1.5, 'bad'), /greater than zero/i)
+    // Restore the balance the rest of this section expects.
+    await adjustStock(sugar.id, 55, 'restore test balance')
   })
 
   await check('catalog CSV round-trips through export', async () => {

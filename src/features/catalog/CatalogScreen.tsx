@@ -4,17 +4,18 @@ import { db, withSyncMeta } from '@/db'
 import type { Product } from '@/db/types'
 import { formatMaluti } from '@/domain/money'
 import { localDate } from '@/domain/time'
-import { adjustStock } from '@/features/sales/salesService'
+import { addStock, adjustStock } from '@/features/sales/salesService'
 import { useAppLock } from '@/features/security/LockContext'
 import { queueEntity } from '@/sync/outbox'
 import { downloadBlob, importProducts, type ImportResult } from './csvImport'
 import { ProductEditor } from './ProductEditor'
-import { feedbackError } from '@/ui/feedback'
+import { feedbackError, feedbackSuccess } from '@/ui/feedback'
 import { Portal } from '@/ui/Portal'
 
 export function CatalogScreen() {
-  const { isOwner } = useAppLock()
+  const { isOwner, session } = useAppLock()
   const readOnly = !isOwner
+  const [stockProductId, setStockProductId] = useState<string | null>(null)
   const products =
     useLiveQuery(() => db.products.orderBy('name').toArray(), []) ?? []
   const [query, setQuery] = useState('')
@@ -176,7 +177,8 @@ export function CatalogScreen() {
 
         {readOnly && (
           <p className="mt-3 rounded-xl border border-surface-300 bg-ice-200/70 px-3 py-2 text-xs text-surface-600">
-            Read-only view. Sign in as the owner to add or edit items.
+            Catalog is view-only. You can add stock to items; sign in as the owner
+            to add, edit or delete items.
           </p>
         )}
 
@@ -283,6 +285,14 @@ export function CatalogScreen() {
               {readOnly ? (
                 <div className="min-w-0 flex-1">
                   <ProductInfo product={p} />
+                  {p.deletedAt == null && (
+                    <button
+                      onClick={() => setStockProductId(p.id)}
+                      className="mt-2 rounded-lg bg-cyan-400/20 px-2.5 py-1 text-[11px] font-semibold text-cyan-600 active:bg-cyan-400/30"
+                    >
+                      + Add stock
+                    </button>
+                  )}
                 </div>
               ) : (
                 <button className="min-w-0 flex-1 text-left" onClick={() => setEditing(p)}>
@@ -421,6 +431,14 @@ export function CatalogScreen() {
           />
         )}
 
+        {readOnly && stockProductId && (
+          <AddStockSheet
+            productId={stockProductId}
+            staffName={session?.name}
+            onClose={() => setStockProductId(null)}
+          />
+        )}
+
         {!readOnly && deleteConfirm && (
           <Portal>
           <div className="fixed inset-0 z-[60] flex items-center justify-center bg-surface-900/40" onClick={() => setDeleteConfirm(null)}>
@@ -454,6 +472,142 @@ export function CatalogScreen() {
         )}
       </div>
     </div>
+  )
+}
+
+function AddStockSheet({
+  productId,
+  staffName,
+  onClose,
+}: {
+  productId: string
+  staffName?: string
+  onClose: () => void
+}) {
+  const product = useLiveQuery(() => db.products.get(productId), [productId])
+  const [quantity, setQuantity] = useState('')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const qty = Number(quantity.trim())
+  const valid = quantity.trim() !== '' && Number.isInteger(qty) && qty > 0
+  const current = product?.stockQty ?? 0
+
+  const submit = async () => {
+    if (!product || !valid) return
+    setBusy(true)
+    setError(null)
+    try {
+      const cleanName = staffName?.trim()
+      const movementNote = [
+        `Stock added${cleanName ? ` by ${cleanName}` : ''}`,
+        note.trim(),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+      await addStock(product.id, qty, movementNote)
+      feedbackSuccess()
+      onClose()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not add stock')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Portal>
+      <div className="fixed inset-0 z-50 flex items-end bg-surface-900/40" onClick={onClose}>
+        <div
+          className="flex max-h-[92dvh] w-full animate-slideUp flex-col rounded-t-2xl bg-ice-200 shadow-lift"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-2">
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
+            <p className="text-xs uppercase tracking-wider text-surface-600">Add stock</p>
+            <h2 className="mt-1 text-lg font-semibold text-surface-900">
+              {product?.name ?? 'Item'}
+            </h2>
+            <p className="mt-0.5 text-xs text-surface-600">
+              Current stock: <span className="font-mono text-surface-900">{current}</span>
+            </p>
+
+            <label className="label mt-4 block" htmlFor="add-stock-qty">
+              Quantity received
+            </label>
+            <input
+              id="add-stock-qty"
+              className="field text-center font-mono text-2xl"
+              inputMode="numeric"
+              value={quantity}
+              onChange={(e) => {
+                setQuantity(e.target.value)
+                setError(null)
+              }}
+              placeholder="0"
+              autoFocus
+            />
+            <div className="mt-2 flex gap-2">
+              {[1, 5, 10, 24].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => {
+                    setQuantity(String(n))
+                    setError(null)
+                  }}
+                  className="flex-1 rounded-lg bg-surface-300 py-1.5 font-mono text-xs text-surface-900 active:bg-surface-400"
+                >
+                  +{n}
+                </button>
+              ))}
+            </div>
+
+            <p className="mt-2 text-center text-sm text-surface-600">
+              {valid
+                ? `New stock level: ${current + qty}`
+                : 'Enter a whole number greater than zero'}
+            </p>
+
+            <label className="label mt-4 block" htmlFor="add-stock-note">
+              Note (optional)
+            </label>
+            <input
+              id="add-stock-note"
+              className="field"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Delivery, supplier, etc."
+            />
+
+            {error && (
+              <p className="mt-3 rounded-lg bg-surface-300 px-3 py-2 text-xs text-surface-700">
+                {error}
+              </p>
+            )}
+          </div>
+
+          <div
+            className="shrink-0 border-t border-white/60 bg-ice-200/95 px-4 pt-3 backdrop-blur"
+            style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+          >
+            <div className="flex gap-2">
+              <button className="btn-ghost flex-1" onClick={onClose}>
+                Cancel
+              </button>
+              <button
+                className="btn-primary flex-1"
+                onClick={() => void submit()}
+                disabled={!product || !valid || busy}
+              >
+                {busy ? 'Adding…' : 'Add stock'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Portal>
   )
 }
 

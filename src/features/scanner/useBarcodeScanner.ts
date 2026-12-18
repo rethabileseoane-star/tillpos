@@ -19,6 +19,12 @@ export interface UseScannerOptions {
    * a single physical item would add ten copies to the cart.
    */
   debounceMs?: number
+  /**
+   * How many frames must agree on the same code before it is accepted. A
+   * single noisy frame is common when the camera misses; two matching reads
+   * filter that noise without feeling slow to the cashier.
+   */
+  confirmFrames?: number
 }
 
 export interface ScannerState {
@@ -56,11 +62,21 @@ function isInstalled(): boolean {
   return standalone
 }
 
+// Generous enough that a slow Android WASM frame still has time to agree with
+// the next one; a single noisy frame is still discarded unless it repeats soon.
+const CONFIRM_WINDOW_MS = 5000
+const START_TIMEOUT_MS = 15_000
+const MAX_DECODE_DIMENSION = 960
+const FRAME_INTERVAL_MS = 50
+
 export function useBarcodeScanner(options: UseScannerOptions): ScannerState {
-  const { onDetected, debounceMs = 1500 } = options
+  const { onDetected, debounceMs = 1500, confirmFrames = 2 } = options
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const rafRef = useRef<number | null>(null)
+  const candidateRef = useRef<{ code: string; count: number; at: number } | null>(
+    null,
+  )
   /**
    * Bumped on every start/stop. An in-flight `decodeFrame` that resolves after
    * stop() must not schedule another frame, or the loop resurrects itself and a
@@ -78,6 +94,7 @@ export function useBarcodeScanner(options: UseScannerOptions): ScannerState {
 
   const stop = useCallback(() => {
     runIdRef.current++
+    candidateRef.current = null
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current)
       rafRef.current = null
@@ -116,6 +133,20 @@ export function useBarcodeScanner(options: UseScannerOptions): ScannerState {
     // turning the camera back on behind them.
     const startId = ++runIdRef.current
 
+    // Some Android browsers leave the permission prompt pending without ever
+    // resolving or rejecting it. Without a timeout the UI stays on "starting"
+    // forever and the scanner looks jammed.
+    const startTimer = window.setTimeout(() => {
+      if (startId !== runIdRef.current) return
+      runIdRef.current++
+      streamRef.current?.getTracks().forEach((t) => t.stop())
+      streamRef.current = null
+      setStatus('error')
+      setError(
+        'The camera took too long to start. Check camera permission and try again.',
+      )
+    }, START_TIMEOUT_MS)
+
     try {
       // Rear camera is the only one pointed at the barcode.
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -123,6 +154,7 @@ export function useBarcodeScanner(options: UseScannerOptions): ScannerState {
         audio: false,
       })
       if (startId !== runIdRef.current) {
+        window.clearTimeout(startTimer)
         stream.getTracks().forEach((t) => t.stop())
         return
       }
@@ -130,6 +162,7 @@ export function useBarcodeScanner(options: UseScannerOptions): ScannerState {
 
       const video = videoRef.current
       if (!video) {
+        window.clearTimeout(startTimer)
         stop()
         return
       }
@@ -140,10 +173,12 @@ export function useBarcodeScanner(options: UseScannerOptions): ScannerState {
 
       // stop() may have fired while the first frame was loading.
       if (startId !== runIdRef.current) {
+        window.clearTimeout(startTimer)
         stream.getTracks().forEach((t) => t.stop())
         streamRef.current = null
         return
       }
+      window.clearTimeout(startTimer)
 
       const track = stream.getVideoTracks()[0]
 
@@ -162,6 +197,13 @@ export function useBarcodeScanner(options: UseScannerOptions): ScannerState {
 
       let canvas: HTMLCanvasElement | null = null
       const runId = ++runIdRef.current
+      const scheduleNext = () => {
+        if (runId !== runIdRef.current) return
+        window.setTimeout(() => {
+          if (runId !== runIdRef.current) return
+          rafRef.current = requestAnimationFrame(() => void loop())
+        }, FRAME_INTERVAL_MS)
+      }
       const loop = async () => {
         if (runId !== runIdRef.current) return
         if (!streamRef.current || video.readyState < 2) {
@@ -169,28 +211,52 @@ export function useBarcodeScanner(options: UseScannerOptions): ScannerState {
           return
         }
         canvas ??= document.createElement('canvas')
-        canvas.width = video.videoWidth || 640
-        canvas.height = video.videoHeight || 480
-        const ctx = canvas.getContext('2d')
+        // Downscale large camera frames: 960px is plenty for a barcode and
+        // cuts the WASM decode cost on low-end Android phones considerably.
+        const vw = video.videoWidth || 640
+        const vh = video.videoHeight || 480
+        const scale = Math.min(1, MAX_DECODE_DIMENSION / Math.max(vw, vh))
+        const targetW = Math.max(1, Math.round(vw * scale))
+        const targetH = Math.max(1, Math.round(vh * scale))
+        if (canvas.width !== targetW) canvas.width = targetW
+        if (canvas.height !== targetH) canvas.height = targetH
+        const ctx = canvas.getContext('2d', { willReadFrequently: true })
         if (ctx) {
           ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
           const hit = await decodeFrame(canvas, RETAIL_FORMATS)
           if (runId !== runIdRef.current) return
           if (hit?.code) {
             const now = Date.now()
-            const last = lastCodeRef.current
-            const isRepeat =
-              last?.code === hit.code && now - last.at < debounceMs
-            if (!isRepeat) {
-              lastCodeRef.current = { code: hit.code, at: now }
-              onDetectedRef.current(hit.code)
+            let candidate = candidateRef.current
+            if (
+              candidate?.code === hit.code &&
+              now - candidate.at <= CONFIRM_WINDOW_MS
+            ) {
+              candidate.count += 1
+              candidate.at = now
+            } else {
+              candidate = { code: hit.code, count: 1, at: now }
+              candidateRef.current = candidate
+            }
+
+            if (candidate.count >= confirmFrames) {
+              candidateRef.current = null
+              const last = lastCodeRef.current
+              const isRepeat =
+                last?.code === hit.code && now - last.at < debounceMs
+              if (!isRepeat) {
+                lastCodeRef.current = { code: hit.code, at: now }
+                onDetectedRef.current(hit.code)
+              }
             }
           }
         }
-        rafRef.current = requestAnimationFrame(() => void loop())
+        scheduleNext()
       }
       rafRef.current = requestAnimationFrame(() => void loop())
     } catch (err) {
+      window.clearTimeout(startTimer)
+      if (startId !== runIdRef.current) return
       const name = err instanceof DOMException ? err.name : ''
       if (name === 'NotAllowedError' || name === 'SecurityError') {
         setStatus('denied')
@@ -203,7 +269,7 @@ export function useBarcodeScanner(options: UseScannerOptions): ScannerState {
         setError(err instanceof Error ? err.message : 'Could not start the camera.')
       }
     }
-  }, [debounceMs, stop])
+  }, [debounceMs, confirmFrames, stop])
 
   const toggleTorch = useCallback(() => {
     const track = streamRef.current?.getVideoTracks()[0]

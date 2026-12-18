@@ -488,4 +488,39 @@ export async function adjustStock(
   })
 }
 
+/**
+ * Add received stock on top of the current shelf balance.
+ *
+ * Unlike `adjustStock`, which sets an absolute count, this reads the product
+ * inside the write transaction so a sale committed while the sheet was open is
+ * not overwritten. Used by cashiers receiving stock from the Catalog screen.
+ */
+export async function addStock(
+  productId: string,
+  qty: number,
+  note: string,
+): Promise<void> {
+  if (!Number.isInteger(qty) || qty <= 0) {
+    throw new Error('Enter a whole number greater than zero')
+  }
+
+  await db.transaction('rw', db.products, db.stockMovements, db.outbox, async () => {
+    const product = await db.products.get(productId)
+    if (!product) throw new Error('Product not found')
+
+    const movement = withSyncMeta(undefined, {
+      productId,
+      delta: qty,
+      reason: 'adjust' as const,
+      refId: null,
+      note,
+    }) as StockMovement
+
+    await db.stockMovements.put(movement)
+    await queueEntity('stock_movements', movement.id, 'upsert', movement)
+    // Same rule as adjustStock: the movement is the edit, not the cached qty.
+    await db.products.update(productId, { stockQty: product.stockQty + qty })
+  })
+}
+
 export { getDeviceId }

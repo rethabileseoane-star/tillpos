@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie'
+import { newId } from '@/domain/id'
 import { getActiveShop, type ShopProfile } from '@/shops/registry'
 import type {
   AppSettings,
@@ -32,13 +33,13 @@ export function getDeviceId(): string {
   try {
     const id = localStorage.getItem(KEY)
     if (id) return id
-    const created = crypto.randomUUID()
+    const created = newId()
     localStorage.setItem(KEY, created)
     return created
   } catch {
     // Private mode or a storage-blocking browser throws on access. A session
     // id keeps sales writable; the next launch simply gets a new one.
-    memoryDeviceId ??= crypto.randomUUID()
+    memoryDeviceId ??= newId()
     return memoryDeviceId
   }
 }
@@ -157,7 +158,7 @@ export function withSyncMeta<T extends object>(
   }
   return {
     ...data,
-    id: crypto.randomUUID(),
+    id: newId(),
     createdAt: now,
     updatedAt: now,
     deletedAt: null,
