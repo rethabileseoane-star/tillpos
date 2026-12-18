@@ -24,7 +24,7 @@ export function ShopSwitchSheet({
   return (
     <Portal>
     <div className="fixed inset-0 z-50 flex items-end bg-surface-900/40 sm:items-center sm:justify-center sm:p-4">
-      <div className="max-h-[92dvh] w-full animate-slideUp overflow-y-auto rounded-t-2xl bg-ice-200 p-4 pb-6 sm:max-w-md sm:rounded-2xl shadow-lift">
+      <div className="glass-panel max-h-[92dvh] w-full animate-slideUp overflow-y-auto rounded-t-2xl p-4 pb-6 sm:max-w-md sm:rounded-2xl">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300 sm:hidden" />
         <h2 className="text-lg font-semibold text-surface-900">Switch shop</h2>
         <p className="mt-1 text-sm leading-relaxed text-surface-600">
@@ -40,7 +40,7 @@ export function ShopSwitchSheet({
                 type="button"
                 disabled={busy !== null}
                 onClick={() => choose(shop)}
-                className={`card flex w-full items-center gap-3 !py-3 text-left active:bg-surface-200 ${
+                className={`card-white flex w-full items-center gap-3 !py-3 text-left active:bg-surface-200 ${
                   current ? 'border-cyan-400/50' : ''
                 }`}
               >

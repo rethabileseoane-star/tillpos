@@ -53,7 +53,7 @@ export function SettingsScreen() {
     <div className="relative min-h-[calc(100dvh-84px)] overflow-hidden">
       {/* Background image — Ice Flow (reference image 1) */}
       <div className="absolute inset-0 z-0 bg-ice-100 screen-bg bg-ice-flow">
-        <div className="absolute inset-0 bg-ice-100/50" />
+        <div className="absolute inset-0 screen-veil" />
       </div>
 
       <div className="relative z-10 px-4 py-4">
@@ -137,7 +137,7 @@ export function SettingsScreen() {
         </div>
 
         {message && (
-          <p className="mt-3 rounded-xl bg-surface-300 px-3 py-2 text-xs text-surface-700">
+          <p className="glass-inset mt-3 rounded-xl px-3 py-2 text-xs text-surface-700">
             {message}
           </p>
         )}
@@ -159,7 +159,7 @@ function AppearanceCard() {
   const next = resolved === 'dark' ? 'light' : 'dark'
 
   return (
-    <div className="card mt-4">
+    <div className="glass-card mt-4">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold text-surface-900">Appearance</h2>

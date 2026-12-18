@@ -225,7 +225,7 @@ export function LicenseAdminScreen() {
       </div>
 
       {licenses.length === 0 && !loading ? (
-        <p className="mt-3 rounded-xl border border-surface-300 bg-ice-200 p-4 text-sm text-surface-500">
+        <p className="glass-inset mt-3 rounded-xl p-4 text-sm text-surface-500">
           No licences yet. Create one above.
         </p>
       ) : (
@@ -805,7 +805,7 @@ function RevealedKeyModal({ value, onClose }: { value: RevealedKey; onClose: () 
   )}`
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-surface-900/40 p-4">
-      <div className="w-full max-w-md rounded-2xl border border-surface-300 bg-ice-200 p-4 shadow-lift">
+      <div className="glass-panel w-full max-w-md rounded-2xl p-4">
         <h2 className="text-lg font-semibold text-surface-900">Licence key for {value.business}</h2>
         <p className="mt-1 text-xs leading-relaxed text-surface-600">
           Copy this now. It is not stored and cannot be shown again.

@@ -339,7 +339,7 @@ export function SyncCard() {
       )}
 
       {sync.error && (
-        <p className="mt-3 rounded-xl bg-surface-300 px-3 py-2 text-xs leading-relaxed text-surface-700">
+        <p className="mt-3 glass-inset rounded-xl px-3 py-2 text-xs leading-relaxed text-surface-700">
           {sync.error}
         </p>
       )}

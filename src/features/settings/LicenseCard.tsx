@@ -36,7 +36,7 @@ export function LicenseCard() {
   const statusText = online ? 'Checked and active' : 'Active — working offline'
 
   return (
-    <div className="card mt-3">
+    <div className="card-white mt-3">
       <h2 className="text-sm font-semibold text-surface-900">Licence</h2>
       <p className="mt-1 text-xs leading-relaxed text-surface-600">
         One subscription covers this business. This phone must be on the
@@ -97,12 +97,12 @@ export function LicenseCard() {
       </button>
 
       {license.error && (
-        <p className="mt-3 rounded-xl bg-surface-300 px-3 py-2 text-xs leading-relaxed text-surface-700">
+        <p className="mt-3 glass-inset rounded-xl px-3 py-2 text-xs leading-relaxed text-surface-700">
           {license.error}
         </p>
       )}
       {note && (
-        <p className="mt-3 rounded-xl bg-surface-300 px-3 py-2 text-xs leading-relaxed text-surface-700">
+        <p className="mt-3 glass-inset rounded-xl px-3 py-2 text-xs leading-relaxed text-surface-700">
           {note}
         </p>
       )}

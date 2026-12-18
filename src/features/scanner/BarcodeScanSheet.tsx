@@ -31,7 +31,7 @@ export function BarcodeScanSheet({ title, onDetected, onClose }: Props) {
     <Portal>
     <div className="fixed inset-0 z-[60] flex items-end bg-surface-900/40" onClick={onClose}>
       <div
-        className="w-full animate-slideUp rounded-t-2xl bg-ice-200 pb-5 shadow-lift"
+        className="glass-panel w-full animate-slideUp rounded-t-2xl pb-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-2 mt-3 h-1 w-10 rounded-full bg-surface-300" />

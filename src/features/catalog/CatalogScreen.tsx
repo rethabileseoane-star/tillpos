@@ -148,7 +148,7 @@ export function CatalogScreen() {
     <div className="relative min-h-[calc(100dvh-84px)] overflow-hidden">
       {/* Background image — Glass Aurora (reference image 2) */}
       <div className="absolute inset-0 z-0 bg-ice-100 screen-bg bg-glass-aurora">
-        <div className="absolute inset-0 bg-ice-100/55" />
+        <div className="absolute inset-0 screen-veil" />
       </div>
 
       <div className="relative z-10 px-4 py-4">
@@ -172,7 +172,7 @@ export function CatalogScreen() {
         />
 
         {readOnly && (
-          <p className="mt-3 rounded-xl border border-surface-300 bg-ice-200/70 px-3 py-2 text-xs text-surface-600">
+          <p className="glass-inset mt-3 rounded-xl px-3 py-2 text-xs text-surface-600">
             You can add new items and adjust or remove stock. Sign in as the owner
             to edit item details, imports or delete items.
           </p>
@@ -244,7 +244,7 @@ export function CatalogScreen() {
         )}
 
         {!readOnly && result && (
-          <div className="mt-3 rounded-xl border border-surface-300 bg-ice-200 p-3 text-xs">
+          <div className="glass-inset mt-3 rounded-xl p-3 text-xs">
             <div className="flex items-start justify-between gap-2">
               <p>
                 <strong className="text-cyan-600">{result.created} added</strong>,{' '}
@@ -282,7 +282,7 @@ export function CatalogScreen() {
 
         <ul className="mt-3 space-y-2">
           {filtered.map((p) => (
-            <li key={p.id} className="card flex items-center gap-3 !py-3">
+            <li key={p.id} className="card-white flex items-center gap-3 !py-3">
               {readOnly ? (
                 <div className="min-w-0 flex-1">
                   <ProductInfo product={p} />
@@ -392,7 +392,7 @@ export function CatalogScreen() {
         </ul>
 
         {activeProducts.length > 0 && (
-          <div className="mt-4 rounded-xl border border-surface-300 bg-ice-200/50 p-3 text-xs">
+          <div className="glass-inset mt-4 rounded-xl p-3 text-xs">
             <div className={`grid gap-4 text-center ${readOnly ? 'grid-cols-2' : 'grid-cols-3'}`}>
               <div>
                 <p className="text-surface-600 uppercase text-[10px] tracking-wider">Stock on hand</p>
@@ -444,7 +444,7 @@ export function CatalogScreen() {
           <Portal>
           <div className="fixed inset-0 z-[60] flex items-center justify-center bg-surface-900/40" onClick={() => setDeleteConfirm(null)}>
             <div
-              className="w-full max-w-md rounded-2xl bg-ice-200 p-5 border border-surface-300 shadow-lift"
+              className="glass-panel w-full max-w-md rounded-2xl p-5"
               onClick={(e) => e.stopPropagation()}
             >
               <h3 className="text-lg font-semibold text-surface-900 mb-1">Delete item?</h3>
@@ -553,7 +553,7 @@ function StockSheet({
     <Portal>
       <div className="fixed inset-0 z-50 flex items-end bg-surface-900/40" onClick={onClose}>
         <div
-          className="flex max-h-[92dvh] w-full animate-slideUp flex-col rounded-t-2xl bg-ice-200 shadow-lift"
+          className="glass-panel flex max-h-[92dvh] w-full animate-slideUp flex-col rounded-t-2xl"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-2">
@@ -645,14 +645,14 @@ function StockSheet({
             />
 
             {error && (
-              <p className="mt-3 rounded-lg bg-surface-300 px-3 py-2 text-xs text-surface-700">
+              <p className="glass-inset mt-3 rounded-lg px-3 py-2 text-xs text-surface-700">
                 {error}
               </p>
             )}
           </div>
 
           <div
-            className="shrink-0 border-t border-white/60 bg-ice-200/95 px-4 pt-3 backdrop-blur"
+            className="glass-bar shrink-0 border-t px-4 pt-3"
             style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
           >
             <div className="flex gap-2">

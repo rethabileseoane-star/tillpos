@@ -95,7 +95,7 @@ export function ReportsScreen() {
     <div className="relative min-h-[calc(100dvh-84px)] overflow-hidden">
       {/* Background image — Reference Image 6 */}
       <div className="absolute inset-0 z-0 bg-ice-100 screen-bg bg-liquid-chrome">
-        <div className="absolute inset-0 bg-ice-100/55" />
+        <div className="absolute inset-0 screen-veil" />
       </div>
 
       <div className="relative z-10 px-4 py-4">
@@ -119,7 +119,7 @@ export function ReportsScreen() {
         </div>
 
         {/* The drawer, front and centre: this is the number that must match the tin. */}
-        <div className="card mt-4 border-cyan-400/40 bg-cyan-400/10 shadow-lift">
+        <div className="glass-card mt-4 !border-cyan-400/40 shadow-lift">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-[10px] uppercase tracking-wider text-surface-600">
@@ -211,7 +211,7 @@ export function ReportsScreen() {
           </div>
         </div>
 
-        <div className="mt-3 rounded-xl border border-surface-300 bg-ice-200/60 px-4 py-3 text-xs leading-relaxed text-surface-600">
+        <div className="glass-inset mt-3 rounded-xl px-4 py-3 text-xs leading-relaxed text-surface-600">
           Recording money in, stock bought, or money out? That lives in the{' '}
           <span className="font-semibold text-surface-900">Money</span> tab — this
           report only looks at the ledger.
@@ -315,9 +315,9 @@ export function ReportsScreen() {
         <h2 className="mt-5 text-xs font-semibold uppercase tracking-wider text-surface-600">
           Day by day
         </h2>
-        <div className="mt-2 overflow-hidden rounded-xl border border-surface-300">
+        <div className="glass-inset mt-2 overflow-hidden rounded-xl">
           <table className="w-full text-sm">
-            <thead className="bg-surface-200 text-[10px] uppercase tracking-wider text-surface-600">
+            <thead className="bg-white/45 text-[10px] uppercase tracking-wider text-surface-600">
               <tr>
                 <th className="px-3 py-2 text-left font-medium">Date</th>
                 <th className="px-2 py-2 text-right font-medium">Sales</th>
@@ -350,7 +350,7 @@ export function ReportsScreen() {
             </h2>
             <ul className="mt-2 space-y-1.5">
               {report.topItems.map((item) => (
-                <li key={item.name} className="card flex items-center justify-between !py-2.5">
+                <li key={item.name} className="card-white flex items-center justify-between !py-2.5">
                   <span className="min-w-0 flex-1 truncate text-sm text-surface-900">{item.name}</span>
                   <span className="font-mono text-xs text-surface-600">{item.qty}×</span>
                   <span className="w-24 text-right font-mono text-sm text-cyan-600">
@@ -377,7 +377,7 @@ export function ReportsScreen() {
                 exportFile(exportBooksPdf(rangeDates), `books-${range}.pdf`),
               )
             }}
-            className="card w-full !border-cyan-400/40 !bg-cyan-400/10 !py-4 text-left active:scale-[0.98]"
+            className="glass-card w-full !border-cyan-400/40 !py-4 text-left active:scale-[0.98]"
           >
             <span className="flex items-center justify-between">
               <span className="text-sm font-bold text-cyan-600">
@@ -520,7 +520,7 @@ function ExportButton({
   return (
     <button
       onClick={onTap}
-      className="card w-full !py-3 text-left active:scale-[0.98]"
+      className="card-white w-full !py-3 text-left active:scale-[0.98]"
     >
       <span className="flex items-center justify-between">
         <span className="text-sm font-semibold text-surface-900">{label}</span>

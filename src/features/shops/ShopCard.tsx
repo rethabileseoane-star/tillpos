@@ -161,7 +161,7 @@ function AddShopSheet({
       onClick={onClose}
     >
       <div
-        className="max-h-[92dvh] w-full max-w-md animate-slideUp overflow-y-auto rounded-t-2xl bg-ice-200 p-4 pb-6 sm:rounded-2xl shadow-lift"
+        className="glass-panel max-h-[92dvh] w-full max-w-md animate-slideUp overflow-y-auto rounded-t-2xl p-4 pb-6 sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -231,7 +231,7 @@ function AddShopSheet({
             </p>
 
             {error && (
-              <p className="mt-3 rounded-xl bg-surface-300 px-3 py-2 text-xs leading-relaxed text-surface-700">
+              <p className="glass-inset mt-3 rounded-xl px-3 py-2 text-xs leading-relaxed text-surface-700">
                 {error}
               </p>
             )}

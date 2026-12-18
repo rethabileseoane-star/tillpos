@@ -42,7 +42,7 @@ export function UnknownCodeSheet({ code, onClose, onSave }: Props) {
     <Portal>
     <div className="fixed inset-0 z-50 flex items-end bg-surface-900/40" onClick={onClose}>
       <div
-        className="flex max-h-[92dvh] w-full animate-slideUp flex-col rounded-t-2xl bg-ice-200 shadow-lift"
+        className="glass-panel flex max-h-[92dvh] w-full animate-slideUp flex-col rounded-t-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-2">
@@ -83,7 +83,7 @@ export function UnknownCodeSheet({ code, onClose, onSave }: Props) {
         </div>
 
         <div
-          className="shrink-0 border-t border-white/60 bg-ice-200/95 px-4 pt-3 backdrop-blur"
+          className="glass-bar shrink-0 border-t px-4 pt-3"
           style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         >
           {!valid && (

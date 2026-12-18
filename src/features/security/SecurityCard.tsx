@@ -1003,7 +1003,7 @@ function Sheet({
       onClick={onClose}
     >
       <div
-        className="max-h-[92dvh] w-full max-w-md animate-slideUp overflow-y-auto rounded-t-2xl bg-ice-200 p-4 pb-6 sm:rounded-2xl shadow-lift"
+        className="glass-panel max-h-[92dvh] w-full max-w-md animate-slideUp overflow-y-auto rounded-t-2xl p-4 pb-6 sm:rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300 sm:hidden" />

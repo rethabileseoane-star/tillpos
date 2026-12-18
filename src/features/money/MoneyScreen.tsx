@@ -111,7 +111,7 @@ export function MoneyScreen() {
     <div className="relative min-h-[calc(100dvh-84px)] overflow-hidden">
       {/* Background image — Reference Image 5 */}
       <div className="absolute inset-0 z-0 bg-ice-100 screen-bg bg-crystal-waves">
-        <div className="absolute inset-0 bg-ice-100/55" />
+        <div className="absolute inset-0 screen-veil" />
       </div>
 
       <div className="relative z-10 px-4 py-4">
@@ -119,7 +119,7 @@ export function MoneyScreen() {
         <p className="text-xs text-surface-600">The till, the stock, and the cash that moves</p>
 
         {/* The number that must match the tin. */}
-        <div className="card mt-3 border-cyan-400/40 bg-cyan-400/10 shadow-lift">
+        <div className="glass-card mt-3 !border-cyan-400/40 shadow-lift">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-[10px] uppercase tracking-wider text-surface-600">
@@ -170,7 +170,7 @@ export function MoneyScreen() {
           Recent movements
         </h2>
         {cash.length === 0 ? (
-          <p className="mt-2 rounded-xl border border-surface-300 px-4 py-6 text-center text-sm text-surface-500">
+          <p className="glass-inset mt-2 rounded-xl px-4 py-6 text-center text-sm text-surface-500">
             Nothing yet — sales and the buttons above build this list.
           </p>
         ) : (
@@ -194,7 +194,7 @@ function ActionButton({ label, sub, onTap }: { label: string; sub: string; onTap
   return (
     <button
       onClick={onTap}
-      className="card flex flex-col items-center gap-0.5 !border-surface-300 !py-4 transition duration-150 ease-in-out hover:border-cyan-400/30 active:scale-[0.98] focus:outline-none focus:scale-[0.98]"
+      className="glass-card flex flex-col items-center gap-0.5 !py-4 transition duration-150 ease-in-out hover:!border-cyan-400/40 active:scale-[0.98] focus:outline-none focus:scale-[0.98]"
       aria-label={label}
     >
       <span className="text-sm font-semibold text-surface-900">{label}</span>
@@ -208,7 +208,7 @@ function MovementRow({ m, items }: { m: CashMovement; items?: { name: string; qt
   const date = m.businessDate === businessDate() ? 'Today' : m.businessDate
   const positive = m.delta >= 0
   return (
-    <li className="card !py-2.5">
+    <li className="card-white !py-2.5">
       <div className="flex items-center gap-2">
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${MOVEMENT_CHIP[m.reason]}`}>
           {MOVEMENT_LABEL[m.reason]}
@@ -337,7 +337,7 @@ function QuickAmountSheet({
     <Portal>
     <div className="fixed inset-0 z-50 flex items-end bg-surface-900/40" onClick={onClose}>
       <div
-        className="flex max-h-[92dvh] w-full animate-slideUp flex-col rounded-t-2xl bg-ice-200 shadow-lift"
+        className="glass-panel flex max-h-[92dvh] w-full animate-slideUp flex-col rounded-t-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-2">
@@ -411,7 +411,7 @@ function QuickAmountSheet({
         </div>
 
         <div
-          className="shrink-0 border-t border-white/60 bg-ice-200/95 px-4 pt-3 backdrop-blur"
+          className="glass-bar shrink-0 border-t px-4 pt-3"
           style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         >
           {!canSave && !busy && (
@@ -537,7 +537,7 @@ function BuyStockSheet({ products, onClose }: { products: Product[]; onClose: ()
     <Portal>
     <div className="fixed inset-0 z-50 flex items-end bg-surface-900/40" onClick={onClose}>
       <div
-        className="flex max-h-[92dvh] w-full animate-slideUp flex-col rounded-t-2xl bg-ice-200 shadow-lift"
+        className="glass-panel flex max-h-[92dvh] w-full animate-slideUp flex-col rounded-t-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-2">
@@ -565,7 +565,7 @@ function BuyStockSheet({ products, onClose }: { products: Product[]; onClose: ()
 
         {/* Added so far */}
         {selected.length > 0 && (
-          <ul className="mt-3 space-y-1.5 rounded-xl border border-surface-300 bg-ice-200/50 p-2.5">
+          <ul className="glass-inset mt-3 space-y-1.5 rounded-xl p-2.5">
             {selected.map((p) => (
               <li key={p.id} className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate text-sm text-surface-900">{p.name}</span>
@@ -585,7 +585,7 @@ function BuyStockSheet({ products, onClose }: { products: Product[]; onClose: ()
         {/* Picker */}
         <p className="label mt-3">Tap to add</p>
         {matches.length === 0 ? (
-          <p className="mt-1 rounded-lg bg-surface-300 px-3 py-4 text-center text-xs text-surface-600">
+          <p className="glass-inset mt-1 rounded-lg px-3 py-4 text-center text-xs text-surface-600">
             Nothing in the catalog matches — add the item in the Catalog tab first.
           </p>
         ) : (
@@ -651,7 +651,7 @@ function BuyStockSheet({ products, onClose }: { products: Product[]; onClose: ()
         </div>
 
         <div
-          className="shrink-0 border-t border-white/60 bg-ice-200/95 px-4 pt-3 backdrop-blur"
+          className="glass-bar shrink-0 border-t px-4 pt-3"
           style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         >
           {!canSave && !busy && (

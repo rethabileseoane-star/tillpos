@@ -47,7 +47,7 @@ export function TabsScreen() {
     <div className="relative min-h-[calc(100dvh-84px)] overflow-hidden">
       {/* Background image — Reference Image 4 */}
       <div className="absolute inset-0 z-0 bg-ice-100 screen-bg bg-ref-4">
-        <div className="absolute inset-0 bg-ice-100/55" />
+        <div className="absolute inset-0 screen-veil" />
       </div>
 
       <div className="relative z-10 px-4 py-4">
@@ -67,7 +67,7 @@ export function TabsScreen() {
           </button>
         </div>
 
-        <div className="card mt-3 border-cyan-400/40 bg-cyan-400/10">
+        <div className="glass-card mt-3 !border-cyan-400/40">
           <p className="text-[10px] uppercase tracking-wider text-surface-600">
             Shop owes customers
           </p>
@@ -89,7 +89,7 @@ export function TabsScreen() {
         />
 
         {filtered.length === 0 ? (
-          <div className="card mt-3 text-center !py-8">
+          <div className="glass-card mt-3 text-center !py-8">
             <p className="text-sm font-medium text-surface-900">
               {rows.length === 0 ? 'No customer tabs yet' : 'No matching tabs'}
             </p>
@@ -106,7 +106,7 @@ export function TabsScreen() {
                 <button
                   type="button"
                   onClick={() => setDetailId(row.tab.id)}
-                  className="card flex w-full items-center gap-3 !py-3 text-left active:bg-surface-200"
+                  className="card-white flex w-full items-center gap-3 !py-3 text-left active:bg-surface-200"
                 >
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-400/15 font-semibold text-cyan-600">
                     {initials(row.tab.name)}
@@ -185,7 +185,7 @@ function TabDetailSheet({
   return (
     <Portal>
     <div className="fixed inset-0 z-50 flex items-end bg-surface-900/40 sm:items-center sm:justify-center sm:p-4">
-      <div className="max-h-[92dvh] w-full animate-slideUp overflow-y-auto rounded-t-2xl bg-ice-200 p-4 pb-6 sm:max-w-md sm:rounded-2xl shadow-lift">
+      <div className="glass-panel max-h-[92dvh] w-full animate-slideUp overflow-y-auto rounded-t-2xl p-4 pb-6 sm:max-w-md sm:rounded-2xl">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300 sm:hidden" />
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -233,7 +233,7 @@ function TabDetailSheet({
         ) : (
           <ul className="mt-2 space-y-1.5">
             {sorted.map((entry) => (
-              <li key={entry.id} className="card !py-2.5">
+              <li key={entry.id} className="card-white !py-2.5">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <span
@@ -336,7 +336,7 @@ function NewTabSheet({
       />
       {error && <p className="mt-3 text-sm text-surface-700">{error}</p>}
       <div
-        className="sticky bottom-0 z-10 -mx-4 -mb-6 mt-4 border-t border-white/60 bg-ice-200/95 px-4 pt-3 backdrop-blur"
+        className="glass-bar sticky bottom-0 z-10 -mx-4 -mb-6 mt-4 border-t px-4 pt-3"
         style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
       >
         {!name.trim() && !busy && (
@@ -451,7 +451,7 @@ function TabCashSheet({
       />
       {error && <p className="mt-3 text-sm text-surface-700">{error}</p>}
       <div
-        className="sticky bottom-0 z-10 -mx-4 -mb-6 mt-4 border-t border-white/60 bg-ice-200/95 px-4 pt-3 backdrop-blur"
+        className="glass-bar sticky bottom-0 z-10 -mx-4 -mb-6 mt-4 border-t px-4 pt-3"
         style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
       >
         {(cents === null || cents <= 0) && !busy && (
@@ -489,7 +489,7 @@ function SheetShell({
   return (
     <Portal>
     <div className="fixed inset-0 z-50 flex items-end bg-surface-900/40 sm:items-center sm:justify-center sm:p-4">
-      <div className="max-h-[92dvh] w-full animate-slideUp overflow-y-auto rounded-t-2xl bg-ice-200 p-4 pb-6 sm:max-w-md sm:rounded-2xl shadow-lift">
+      <div className="glass-panel max-h-[92dvh] w-full animate-slideUp overflow-y-auto rounded-t-2xl p-4 pb-6 sm:max-w-md sm:rounded-2xl">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300 sm:hidden" />
         <div className="flex items-start justify-between gap-3">
           <h2 className="min-w-0 truncate text-lg font-semibold text-surface-900">{title}</h2>

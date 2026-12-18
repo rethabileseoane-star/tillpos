@@ -160,7 +160,7 @@ export function CheckoutSheet({ open, total, onClose, onComplete }: Props) {
       onClick={stage === 'done' ? onComplete : onClose}
     >
       <div
-        className="flex max-h-[94dvh] w-full animate-slideUp flex-col rounded-t-2xl bg-ice-200 shadow-lift"
+        className="glass-panel flex max-h-[94dvh] w-full animate-slideUp flex-col rounded-t-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-2">
@@ -374,7 +374,7 @@ export function CheckoutSheet({ open, total, onClose, onComplete }: Props) {
             )}
 
             {error && (
-              <p className="mt-3 rounded-lg bg-surface-300 px-3 py-2 text-xs text-surface-700">{error}</p>
+              <p className="glass-inset mt-3 rounded-lg px-3 py-2 text-xs text-surface-700">{error}</p>
             )}
 
             <p className="mt-3 text-center text-[11px] text-surface-500">
@@ -392,7 +392,7 @@ export function CheckoutSheet({ open, total, onClose, onComplete }: Props) {
               </p>
             )}
             <div
-              className="sticky bottom-0 z-10 -mx-4 mt-3 flex gap-2 border-t border-white/60 bg-ice-200/95 px-4 pt-3 backdrop-blur"
+              className="glass-bar sticky bottom-0 z-10 -mx-4 mt-3 flex gap-2 border-t px-4 pt-3"
               style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
             >
               <button className="btn-ghost flex-1" onClick={onClose}>
@@ -544,7 +544,7 @@ function TabPickerSheet({
       onClick={onClose}
     >
       <div
-        className="max-h-[85dvh] w-full animate-slideUp overflow-y-auto rounded-t-2xl bg-ice-200 p-4 pb-6 sm:max-w-md sm:rounded-2xl shadow-lift"
+        className="glass-panel max-h-[85dvh] w-full animate-slideUp overflow-y-auto rounded-t-2xl p-4 pb-6 sm:max-w-md sm:rounded-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300 sm:hidden" />
@@ -589,7 +589,7 @@ function TabPickerSheet({
                     type="button"
                     disabled={balance <= 0}
                     onClick={() => onSelect(tab)}
-                    className={`card flex w-full items-center gap-3 !py-3 text-left active:bg-surface-200 disabled:opacity-40 ${
+                    className={`card-white flex w-full items-center gap-3 !py-3 text-left active:bg-surface-200 disabled:opacity-40 ${
                       selected ? 'border-cyan-400/50' : ''
                     }`}
                   >

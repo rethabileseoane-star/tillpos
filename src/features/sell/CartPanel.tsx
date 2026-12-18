@@ -14,8 +14,8 @@ interface Props {
 export function CartPanel({ lines, products, onChangeQty, onRemove, onClear }: Props) {
   if (lines.length === 0) {
     return (
-      <div className="px-4 py-10 text-center">
-        <p className="text-sm text-surface-500">
+      <div className="glass-card mx-4 my-3 px-4 py-8 text-center">
+        <p className="text-sm text-surface-600">
           Scan a barcode to add an item
         </p>
       </div>
@@ -45,7 +45,7 @@ export function CartPanel({ lines, products, onChangeQty, onRemove, onClear }: P
             line.stockAtAdd - line.qty <= (product?.lowStockThreshold ?? 0)
 
           return (
-            <li key={line.key} className="card flex items-center gap-3 !py-2.5">
+            <li key={line.key} className="card-white flex items-center gap-3 !py-2.5">
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium text-surface-900">{line.name}</p>
                 <p className="font-mono text-xs text-surface-600">
@@ -99,7 +99,7 @@ export function CartPanel({ lines, products, onChangeQty, onRemove, onClear }: P
       </ul>
 
       {overStock.length > 0 && (
-        <p className="mt-3 rounded-lg bg-surface-300 px-3 py-2 text-xs text-surface-700">
+        <p className="glass-inset mt-3 rounded-lg px-3 py-2 text-xs text-surface-700">
           {overStock.length} line{overStock.length === 1 ? '' : 's'} exceed available stock.
           The sale will still go through and stock will go negative so you can
           reconcile later.

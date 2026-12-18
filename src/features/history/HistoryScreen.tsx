@@ -166,7 +166,7 @@ export function HistoryScreen() {
     <div className="relative min-h-[calc(100dvh-84px)] overflow-hidden">
       {/* Background image — Reference Image 3 */}
       <div className="absolute inset-0 z-0 bg-ice-100 screen-bg bg-ref-3">
-        <div className="absolute inset-0 bg-ice-100/50" />
+        <div className="absolute inset-0 screen-veil" />
       </div>
 
       <div className="relative z-10 px-4 py-4">
@@ -222,23 +222,23 @@ export function HistoryScreen() {
         </label>
 
         <div className="mt-3 grid grid-cols-2 gap-2">
-          <div className="card !p-2.5">
+          <div className="glass-card !p-2.5">
             <p className="text-[10px] uppercase tracking-wider text-surface-600">Sales</p>
             <p className="font-mono text-lg font-semibold">{totals.count}</p>
           </div>
-          <div className="card !p-2.5">
+          <div className="glass-card !p-2.5">
             <p className="text-[10px] uppercase tracking-wider text-surface-600">Net sales</p>
             <p className="font-mono text-lg font-semibold text-cyan-600">
               {formatMaluti(totals.net)}
             </p>
           </div>
-          <div className="card !p-2.5">
+          <div className="glass-card !p-2.5">
             <p className="text-[10px] uppercase tracking-wider text-surface-600">Owed now</p>
             <p className="font-mono text-lg font-semibold text-surface-700">
               {formatMaluti(owed)}
             </p>
           </div>
-          <div className="card !p-2.5">
+          <div className="glass-card !p-2.5">
             <p className="text-[10px] uppercase tracking-wider text-surface-600">Voided</p>
             <p className="font-mono text-lg font-semibold text-surface-700">{totals.voidCount}</p>
           </div>
@@ -246,7 +246,7 @@ export function HistoryScreen() {
 
         <button
           onClick={() => setCreditOpen(true)}
-          className="card mt-2 flex w-full items-center justify-between !border-cyan-400/30 !bg-cyan-400/10 !py-3 text-left active:scale-[0.99]"
+          className="glass-card mt-2 flex w-full items-center justify-between !border-cyan-400/40 !py-3 text-left active:scale-[0.99]"
         >
           <span>
             <span className="block text-sm font-semibold text-cyan-600">Credit book</span>
@@ -268,7 +268,7 @@ export function HistoryScreen() {
               <li key={sale.id}>
                 <button
                   onClick={() => setOpenSaleId(openSaleId === sale.id ? null : sale.id)}
-                  className={`card w-full !py-3 text-left ${
+                  className={`card-white w-full !py-3 text-left ${
                     sale.status === 'voided' ? 'opacity-60' : ''
                   }`}
                 >
@@ -341,7 +341,7 @@ export function HistoryScreen() {
           )}
         </ul>
 
-        <section className="card mt-5 !p-3">
+        <section className="glass-card mt-5 !p-3">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-surface-900">Day totals</h2>
@@ -498,7 +498,7 @@ function SaleDetail({
   const row: CreditRow = { sale, paid, balance, state }
 
   return (
-    <div className="mt-2 animate-slideUp rounded-xl border border-surface-300 bg-ice-200 p-3 shadow-soft">
+    <div className="glass-inset mt-2 animate-slideUp rounded-xl p-3">
       <ul className="space-y-1.5 text-sm">
         {(lines ?? []).map((l) => (
           <li key={l.id} className="flex justify-between gap-2">
@@ -588,7 +588,7 @@ function SaleDetail({
         </div>
 
         {payments.length > 0 && (
-          <div className="mt-2 rounded-lg border border-surface-300 bg-ice-200/50 p-2">
+          <div className="glass-inset mt-2 rounded-lg p-2">
             <p className="text-[10px] uppercase tracking-wider text-surface-600">
               Credit payments received
             </p>
@@ -620,7 +620,7 @@ function SaleDetail({
         )}
 
         {writtenOff && (
-          <p className="mt-2 rounded-lg bg-surface-300 px-2.5 py-2 text-[11px] text-surface-700">
+          <p className="glass-inset mt-2 rounded-lg px-2.5 py-2 text-[11px] text-surface-700">
             {writtenOffAmount > 0
               ? `Written off ${formatMaluti(writtenOffAmount)}`
               : 'Written off · recovered in full'}
@@ -689,7 +689,7 @@ function CreditBookSheet({
     <Portal>
     <div className="fixed inset-0 z-50 flex items-end bg-surface-900/40" onClick={onClose}>
       <div
-        className="max-h-[88vh] w-full animate-slideUp overflow-y-auto rounded-t-2xl bg-ice-200 p-4 pb-6 shadow-lift"
+        className="glass-panel max-h-[88vh] w-full animate-slideUp overflow-y-auto rounded-t-2xl p-4 pb-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
@@ -709,7 +709,7 @@ function CreditBookSheet({
           {rows.map((row) => {
             const lastPayment = lastPayments.get(row.sale.id)
             return (
-              <li key={row.sale.id} className="card !py-3">
+              <li key={row.sale.id} className="card-white !py-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate font-semibold text-surface-900">
@@ -797,7 +797,7 @@ function CreditPaymentSheet({ row, onClose }: { row: CreditRow; onClose: () => v
     <Portal>
     <div className="fixed inset-0 z-[60] flex items-end bg-surface-900/40" onClick={onClose}>
       <div
-        className="w-full animate-slideUp rounded-t-2xl bg-ice-200 p-4 pb-6 shadow-lift"
+        className="glass-panel w-full animate-slideUp rounded-t-2xl p-4 pb-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
@@ -839,7 +839,7 @@ function CreditPaymentSheet({ row, onClose }: { row: CreditRow; onClose: () => v
         </p>
 
         {error && (
-          <p className="mt-2 rounded-lg bg-surface-300 px-3 py-2 text-xs text-surface-700">{error}</p>
+          <p className="glass-inset mt-2 rounded-lg px-3 py-2 text-xs text-surface-700">{error}</p>
         )}
 
         <div className="mt-4 flex gap-2">
@@ -889,7 +889,7 @@ function WriteOffSheet({ row, onClose }: { row: CreditRow; onClose: () => void }
     <Portal>
     <div className="fixed inset-0 z-[60] flex items-end bg-surface-900/40" onClick={onClose}>
       <div
-        className="w-full animate-slideUp rounded-t-2xl bg-ice-200 p-4 pb-6 shadow-lift"
+        className="glass-panel w-full animate-slideUp rounded-t-2xl p-4 pb-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
@@ -902,7 +902,7 @@ function WriteOffSheet({ row, onClose }: { row: CreditRow; onClose: () => void }
           <span className="font-mono text-cyan-600">{formatMaluti(row.balance)}</span>
         </p>
 
-        <p className="mt-3 rounded-lg bg-surface-300 px-3 py-2 text-[11px] leading-relaxed text-surface-700">
+        <p className="glass-inset mt-3 rounded-lg px-3 py-2 text-[11px] leading-relaxed text-surface-700">
           This cancels the debt and records a bad-debt expense. No cash leaves the
           drawer. It cannot be undone from this screen.
         </p>
@@ -916,7 +916,7 @@ function WriteOffSheet({ row, onClose }: { row: CreditRow; onClose: () => void }
         />
 
         {error && (
-          <p className="mt-2 rounded-lg bg-surface-300 px-3 py-2 text-xs text-surface-700">{error}</p>
+          <p className="glass-inset mt-2 rounded-lg px-3 py-2 text-xs text-surface-700">{error}</p>
         )}
 
         <div className="mt-4 flex gap-2">

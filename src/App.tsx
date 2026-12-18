@@ -28,7 +28,7 @@ function TabBar() {
   const { isOwner } = useAppLock()
   const items = NAV.filter((item) => isOwner || !item.ownerOnly)
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-surface-300 bg-ice-200/90 backdrop-blur">
+    <nav className="glass-bar fixed inset-x-0 bottom-0 z-40 border-t">
       {count > 0 && (
         <div className="flex items-center justify-between border-b border-surface-300 px-4 py-1.5 text-sm">
           <span className="text-surface-600">
@@ -138,7 +138,7 @@ function Shell() {
       <InstallBanner needed={needsInstall} canInstall={canInstall} />
 
       {/* Top bar with TILL logo */}
-      <header className="sticky top-0 z-50 border-b border-surface-300 bg-ice-200/80 backdrop-blur px-4 py-3">
+      <header className="glass-bar sticky top-0 z-50 border-b px-4 py-3">
         <div className="flex items-center gap-3">
           <img src="/logo.png" alt="TILL" className="h-8 w-8 rounded-lg shadow-lg" />
           <span className="font-bold text-surface-900 text-lg tracking-tight">TILL</span>

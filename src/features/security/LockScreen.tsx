@@ -80,7 +80,7 @@ export function LockScreen({
 
   return (
     <>
-      <div className="flex min-h-dvh flex-col bg-ice-100 px-5 py-8">
+      <div className="relative flex min-h-dvh flex-col bg-ice-100/60 screen-bg bg-glass-aurora px-5 py-8">
         <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center">
           <header className="flex flex-col items-center text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-cyan-400/15 text-cyan-600">
@@ -145,7 +145,7 @@ function AccountPicker({
   footer?: ReactNode
 }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-ice-100 px-5 py-8">
+    <div className="relative flex min-h-dvh flex-col bg-ice-100/60 screen-bg bg-glass-aurora px-5 py-8">
       <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center">
         <header className="flex flex-col items-center text-center">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-cyan-400/15 text-cyan-600">
@@ -168,7 +168,7 @@ function AccountPicker({
               key={account.id}
               type="button"
               onClick={() => onPick(account)}
-              className="card flex w-full items-center gap-3 !py-3 text-left active:bg-surface-200"
+              className="card-white flex w-full items-center gap-3 !py-3 text-left active:bg-surface-200"
             >
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-400/15 font-semibold text-cyan-600">
                 {initials(account.name)}
@@ -398,11 +398,11 @@ function LockEntry({
 
         <div className="mt-4 min-h-[3rem]" aria-live="polite">
           {cooling ? (
-            <p className="rounded-xl bg-surface-300 px-3 py-2 text-center text-xs leading-relaxed text-surface-700">
+            <p className="glass-inset rounded-xl px-3 py-2 text-center text-xs leading-relaxed text-surface-700">
               Too many attempts. Try again in {formatDelay(remaining)}.
             </p>
           ) : error ? (
-            <p className="rounded-xl bg-surface-300 px-3 py-2 text-center text-xs leading-relaxed text-surface-700">
+            <p className="glass-inset rounded-xl px-3 py-2 text-center text-xs leading-relaxed text-surface-700">
               {error}
             </p>
           ) : null}
@@ -463,7 +463,7 @@ function CashierRecoverySheet({ name, onClose }: { name: string; onClose: () => 
   return (
     <div className="fixed inset-0 z-50 flex items-end bg-surface-900/40" onClick={onClose}>
       <div
-        className="w-full animate-slideUp rounded-t-2xl bg-ice-200 p-4 pb-6 shadow-lift"
+        className="glass-panel w-full animate-slideUp rounded-t-2xl p-4 pb-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
