@@ -16,7 +16,14 @@ import { importProducts, exportProductsCsv } from '../src/features/catalog/csvIm
 import { exportCatalogPdf } from '../src/features/catalog/exportCatalogPdf'
 import { exportDaySalesPdf } from '../src/features/reports/exportDayPdf'
 import { csvBlobToPdf } from '../src/features/reports/exportPdf'
-import { commitSale, voidSale, adjustStock, addStock, businessDate } from '../src/features/sales/salesService'
+import {
+  commitSale,
+  voidSale,
+  adjustStock,
+  addStock,
+  removeStock,
+  businessDate,
+} from '../src/features/sales/salesService'
 import {
   buyStock,
   cashBalance,
@@ -691,6 +698,25 @@ async function main() {
     await assert.rejects(addStock(sugar.id, 0, 'bad'), /greater than zero/i)
     await assert.rejects(addStock(sugar.id, 1.5, 'bad'), /greater than zero/i)
     // Restore the balance the rest of this section expects.
+    await adjustStock(sugar.id, 55, 'restore test balance')
+  })
+
+  await check('removeStock subtracts from the balance and refuses to go below zero', async () => {
+    const sugar = (await productByBarcode('6001234567892'))!
+    const movesBefore = await db.stockMovements.where('productId').equals(sugar.id).count()
+    await removeStock(sugar.id, 5, 'Damaged · Stock removed by Thabo')
+    const after = (await productByBarcode('6001234567892'))!
+    assert.equal(after.stockQty, 50)
+    assert.equal(await ledgerSum(sugar.id), 50)
+    assert.equal(
+      await db.stockMovements.where('productId').equals(sugar.id).count(),
+      movesBefore + 1,
+      'no movement appended',
+    )
+    await assert.rejects(removeStock(sugar.id, 1000, 'too much'), /in stock/i)
+    await assert.rejects(removeStock(sugar.id, 0, 'bad'), /greater than zero/i)
+    await assert.rejects(adjustStock(sugar.id, 1.5, 'bad'), /whole number/i)
+    assert.equal((await productByBarcode('6001234567892'))!.stockQty, 50)
     await adjustStock(sugar.id, 55, 'restore test balance')
   })
 

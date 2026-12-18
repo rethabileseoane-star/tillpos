@@ -460,40 +460,54 @@ export async function voidSale(saleId: string, reason = ''): Promise<void> {
   )
 }
 
-/** Manual stock correction. Always appends a movement, never edits history. */
-export async function adjustStock(
-  productId: string,
-  newQty: number,
+/**
+ * Append an adjustment movement and move the cached shelf balance by `delta`.
+ * Must run inside a transaction that includes products, stockMovements and outbox.
+ */
+async function writeStockAdjustment(
+  product: Product,
+  delta: number,
   note: string,
 ): Promise<void> {
-  const product = await db.products.get(productId)
-  if (!product) throw new Error('Product not found')
-  const delta = newQty - product.stockQty
-  if (delta === 0) return
-
   const movement = withSyncMeta(undefined, {
-    productId,
+    productId: product.id,
     delta,
     reason: 'adjust' as const,
     refId: null,
     note,
   }) as StockMovement
 
+  await db.stockMovements.put(movement)
+  await queueEntity('stock_movements', movement.id, 'upsert', movement)
+  // The movement is the edit; the cached balance is not. Keep updatedAt and
+  // rev unchanged so other tills' catalog edits still win a merge.
+  await db.products.update(product.id, { stockQty: product.stockQty + delta })
+}
+
+/** Manual stock correction. Always appends a movement, never edits history. */
+export async function adjustStock(
+  productId: string,
+  newQty: number,
+  note: string,
+): Promise<void> {
+  if (!Number.isInteger(newQty)) {
+    throw new Error('Enter a whole number')
+  }
+
   await db.transaction('rw', db.products, db.stockMovements, db.outbox, async () => {
-    await db.stockMovements.put(movement)
-    await queueEntity('stock_movements', movement.id, 'upsert', movement)
-    // The movement is the edit; the cached balance is not. Keep updatedAt and
-    // rev unchanged so other tills' catalog edits still win a merge.
-    await db.products.update(productId, { stockQty: newQty })
+    const product = await db.products.get(productId)
+    if (!product) throw new Error('Product not found')
+    const delta = newQty - product.stockQty
+    if (delta === 0) return
+    await writeStockAdjustment(product, delta, note)
   })
 }
 
 /**
  * Add received stock on top of the current shelf balance.
  *
- * Unlike `adjustStock`, which sets an absolute count, this reads the product
- * inside the write transaction so a sale committed while the sheet was open is
- * not overwritten. Used by cashiers receiving stock from the Catalog screen.
+ * Reads the product inside the write transaction so a sale committed while the
+ * sheet was open is not overwritten.
  */
 export async function addStock(
   productId: string,
@@ -507,19 +521,30 @@ export async function addStock(
   await db.transaction('rw', db.products, db.stockMovements, db.outbox, async () => {
     const product = await db.products.get(productId)
     if (!product) throw new Error('Product not found')
+    await writeStockAdjustment(product, qty, note)
+  })
+}
 
-    const movement = withSyncMeta(undefined, {
-      productId,
-      delta: qty,
-      reason: 'adjust' as const,
-      refId: null,
-      note,
-    }) as StockMovement
+/**
+ * Remove damaged, expired or missing stock from the current shelf balance.
+ * Refuses to take the balance below zero.
+ */
+export async function removeStock(
+  productId: string,
+  qty: number,
+  note: string,
+): Promise<void> {
+  if (!Number.isInteger(qty) || qty <= 0) {
+    throw new Error('Enter a whole number greater than zero')
+  }
 
-    await db.stockMovements.put(movement)
-    await queueEntity('stock_movements', movement.id, 'upsert', movement)
-    // Same rule as adjustStock: the movement is the edit, not the cached qty.
-    await db.products.update(productId, { stockQty: product.stockQty + qty })
+  await db.transaction('rw', db.products, db.stockMovements, db.outbox, async () => {
+    const product = await db.products.get(productId)
+    if (!product) throw new Error('Product not found')
+    if (qty > product.stockQty) {
+      throw new Error(`Only ${Math.max(0, product.stockQty)} in stock`)
+    }
+    await writeStockAdjustment(product, -qty, note)
   })
 }
 

@@ -4,7 +4,7 @@ import { db, withSyncMeta } from '@/db'
 import type { Product } from '@/db/types'
 import { formatMaluti } from '@/domain/money'
 import { localDate } from '@/domain/time'
-import { addStock, adjustStock } from '@/features/sales/salesService'
+import { addStock, adjustStock, removeStock } from '@/features/sales/salesService'
 import { useAppLock } from '@/features/security/LockContext'
 import { queueEntity } from '@/sync/outbox'
 import { downloadBlob, importProducts, type ImportResult } from './csvImport'
@@ -30,11 +30,7 @@ export function CatalogScreen() {
   const activeProducts = products.filter((p) => p.deletedAt == null)
   const deletedProducts = products.filter((p) => p.deletedAt != null)
 
-  const visibleProducts = readOnly
-    ? activeProducts
-    : showDeleted
-      ? products
-      : activeProducts
+  const visibleProducts = isOwner && showDeleted ? products : activeProducts
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -177,8 +173,8 @@ export function CatalogScreen() {
 
         {readOnly && (
           <p className="mt-3 rounded-xl border border-surface-300 bg-ice-200/70 px-3 py-2 text-xs text-surface-600">
-            Catalog is view-only. You can add stock to items; sign in as the owner
-            to add, edit or delete items.
+            You can add new items and adjust or remove stock. Sign in as the owner
+            to edit item details, imports or delete items.
           </p>
         )}
 
@@ -201,12 +197,15 @@ export function CatalogScreen() {
           </button>
         )}
 
-        {!readOnly && (
-          <>
-            <div className="mt-3 flex gap-2 flex-wrap">
-              <button className="btn-ghost flex-1 !py-2.5 text-sm" onClick={() => setCreating(true)}>
-                Add item
-              </button>
+        <div className="mt-3 flex gap-2 flex-wrap">
+          <button
+            className="btn-ghost flex-1 !py-2.5 text-sm"
+            onClick={() => setCreating(true)}
+          >
+            + Add item
+          </button>
+          {!readOnly && (
+            <>
               <button
                 className="btn-ghost flex-1 !py-2.5 text-sm"
                 onClick={() => fileRef.current?.click()}
@@ -230,16 +229,18 @@ export function CatalogScreen() {
                 </svg>
                 PDF
               </button>
-            </div>
+            </>
+          )}
+        </div>
 
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".csv,.xlsx,.xls,text/csv"
-              className="hidden"
-              onChange={(e) => void handleFile(e.target.files?.[0])}
-            />
-          </>
+        {!readOnly && (
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".csv,.xlsx,.xls,text/csv"
+            className="hidden"
+            onChange={(e) => void handleFile(e.target.files?.[0])}
+          />
         )}
 
         {!readOnly && result && (
@@ -290,7 +291,7 @@ export function CatalogScreen() {
                       onClick={() => setStockProductId(p.id)}
                       className="mt-2 rounded-lg bg-cyan-400/20 px-2.5 py-1 text-[11px] font-semibold text-cyan-600 active:bg-cyan-400/30"
                     >
-                      + Add stock
+                      Edit stock
                     </button>
                   )}
                 </div>
@@ -379,7 +380,7 @@ export function CatalogScreen() {
             <li className="py-8 text-center text-sm text-surface-500">
               {activeProducts.length === 0
                 ? readOnly
-                  ? 'No products in the catalog yet.'
+                  ? 'No products yet. Tap + Add item to create one.'
                   : 'No products yet. Import a CSV or tap Add item.'
                 : !readOnly && showDeleted
                   ? 'No deleted items'
@@ -421,9 +422,9 @@ export function CatalogScreen() {
           </div>
         )}
 
-        {!readOnly && (creating || editing) && (
+        {(creating || (isOwner && editing)) && (
           <ProductEditor
-            product={editing}
+            product={isOwner ? editing : null}
             onClose={() => {
               setCreating(false)
               setEditing(null)
@@ -432,7 +433,7 @@ export function CatalogScreen() {
         )}
 
         {readOnly && stockProductId && (
-          <AddStockSheet
+          <StockSheet
             productId={stockProductId}
             staffName={session?.name}
             onClose={() => setStockProductId(null)}
@@ -475,7 +476,7 @@ export function CatalogScreen() {
   )
 }
 
-function AddStockSheet({
+function StockSheet({
   productId,
   staffName,
   onClose,
@@ -485,32 +486,64 @@ function AddStockSheet({
   onClose: () => void
 }) {
   const product = useLiveQuery(() => db.products.get(productId), [productId])
+  const [mode, setMode] = useState<'add' | 'remove' | 'set'>('add')
   const [quantity, setQuantity] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const qty = Number(quantity.trim())
-  const valid = quantity.trim() !== '' && Number.isInteger(qty) && qty > 0
   const current = product?.stockQty ?? 0
+  const qty = Number(quantity.trim())
+  const whole = quantity.trim() !== '' && Number.isInteger(qty)
+  const valid =
+    mode === 'set'
+      ? whole && qty >= 0
+      : whole && qty > 0 && (mode === 'add' || qty <= current)
+  const next =
+    valid && product
+      ? mode === 'add'
+        ? current + qty
+        : mode === 'remove'
+          ? current - qty
+          : qty
+      : null
+  const quick =
+    mode === 'add' ? [1, 5, 10, 24] : mode === 'remove' ? [1, 2, 5, 10] : []
+
+  const hint =
+    next !== null
+      ? `New stock level: ${next}`
+      : mode === 'remove' && whole && qty > 0 && qty > current
+        ? `Only ${Math.max(0, current)} in stock`
+        : mode === 'set'
+          ? 'Enter a whole number of zero or more'
+          : 'Enter a whole number greater than zero'
 
   const submit = async () => {
-    if (!product || !valid) return
+    if (!product || !valid || next === null) return
     setBusy(true)
     setError(null)
     try {
       const cleanName = staffName?.trim()
+      const action =
+        mode === 'add' ? 'Stock added' : mode === 'remove' ? 'Stock removed' : 'Stock edited'
       const movementNote = [
-        `Stock added${cleanName ? ` by ${cleanName}` : ''}`,
+        `${action}${cleanName ? ` by ${cleanName}` : ''}`,
         note.trim(),
       ]
         .filter(Boolean)
         .join(' · ')
-      await addStock(product.id, qty, movementNote)
+      if (mode === 'add') {
+        await addStock(product.id, qty, movementNote)
+      } else if (mode === 'remove') {
+        await removeStock(product.id, qty, movementNote)
+      } else {
+        await adjustStock(product.id, qty, movementNote)
+      }
       feedbackSuccess()
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add stock')
+      setError(err instanceof Error ? err.message : 'Could not update stock')
     } finally {
       setBusy(false)
     }
@@ -525,7 +558,7 @@ function AddStockSheet({
         >
           <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-2">
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
-            <p className="text-xs uppercase tracking-wider text-surface-600">Add stock</p>
+            <p className="text-xs uppercase tracking-wider text-surface-600">Manage stock</p>
             <h2 className="mt-1 text-lg font-semibold text-surface-900">
               {product?.name ?? 'Item'}
             </h2>
@@ -533,11 +566,42 @@ function AddStockSheet({
               Current stock: <span className="font-mono text-surface-900">{current}</span>
             </p>
 
-            <label className="label mt-4 block" htmlFor="add-stock-qty">
-              Quantity received
+            <div className="mt-4 grid grid-cols-3 gap-2">
+              {(
+                [
+                  ['add', 'Add'],
+                  ['remove', 'Remove'],
+                  ['set', 'Set exact'],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => {
+                    setMode(value)
+                    setQuantity('')
+                    setError(null)
+                  }}
+                  className={`rounded-lg py-2 text-xs font-semibold ${
+                    mode === value
+                      ? 'bg-cyan-400 text-white'
+                      : 'bg-surface-300 text-surface-900 active:bg-surface-400'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <label className="label mt-4 block" htmlFor="stock-qty">
+              {mode === 'add'
+                ? 'Quantity received'
+                : mode === 'remove'
+                  ? 'Quantity to remove'
+                  : 'New stock level'}
             </label>
             <input
-              id="add-stock-qty"
+              id="stock-qty"
               className="field text-center font-mono text-2xl"
               inputMode="numeric"
               value={quantity}
@@ -548,37 +612,36 @@ function AddStockSheet({
               placeholder="0"
               autoFocus
             />
-            <div className="mt-2 flex gap-2">
-              {[1, 5, 10, 24].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => {
-                    setQuantity(String(n))
-                    setError(null)
-                  }}
-                  className="flex-1 rounded-lg bg-surface-300 py-1.5 font-mono text-xs text-surface-900 active:bg-surface-400"
-                >
-                  +{n}
-                </button>
-              ))}
-            </div>
+            {quick.length > 0 && (
+              <div className="mt-2 flex gap-2">
+                {quick.map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => {
+                      setQuantity(String(n))
+                      setError(null)
+                    }}
+                    className="flex-1 rounded-lg bg-surface-300 py-1.5 font-mono text-xs text-surface-900 active:bg-surface-400"
+                  >
+                    {mode === 'add' ? '+' : '−'}
+                    {n}
+                  </button>
+                ))}
+              </div>
+            )}
 
-            <p className="mt-2 text-center text-sm text-surface-600">
-              {valid
-                ? `New stock level: ${current + qty}`
-                : 'Enter a whole number greater than zero'}
-            </p>
+            <p className="mt-2 text-center text-sm text-surface-600">{hint}</p>
 
-            <label className="label mt-4 block" htmlFor="add-stock-note">
+            <label className="label mt-4 block" htmlFor="stock-note">
               Note (optional)
             </label>
             <input
-              id="add-stock-note"
+              id="stock-note"
               className="field"
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Delivery, supplier, etc."
+              placeholder="Delivery, damage, stock count, etc."
             />
 
             {error && (
@@ -601,7 +664,13 @@ function AddStockSheet({
                 onClick={() => void submit()}
                 disabled={!product || !valid || busy}
               >
-                {busy ? 'Adding…' : 'Add stock'}
+                {busy
+                  ? 'Saving…'
+                  : mode === 'add'
+                    ? 'Add stock'
+                    : mode === 'remove'
+                      ? 'Remove stock'
+                      : 'Save stock'}
               </button>
             </div>
           </div>

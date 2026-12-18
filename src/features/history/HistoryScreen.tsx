@@ -6,6 +6,7 @@ import { formatMaluti, parseAmount } from '@/domain/money'
 import { businessDate, voidSale } from '@/features/sales/salesService'
 import { useAppLock } from '@/features/security/LockContext'
 import { saleCashierName } from '@/features/security/staff'
+import { incomeStatement, windowMillis } from '@/features/reports/accounts'
 import { downloadBlob } from '@/features/catalog/csvImport'
 import { feedbackError, feedbackSuccess } from '@/ui/feedback'
 import { Portal } from '@/ui/Portal'
@@ -35,11 +36,17 @@ export function HistoryScreen() {
   const [payRow, setPayRow] = useState<CreditRow | null>(null)
   const [writeOffRow, setWriteOffRow] = useState<CreditRow | null>(null)
 
-  const sales =
+  const dayData =
     useLiveQuery(async () => {
       const rows = await db.sales.where('businessDate').equals(date).toArray()
-      return rows.sort((a, b) => b.createdAt - a.createdAt)
-    }, [date]) ?? []
+      rows.sort((a, b) => b.createdAt - a.createdAt)
+      const ids = rows.map((sale) => sale.id)
+      const lines = ids.length
+        ? await db.saleLines.where('saleId').anyOf(ids).toArray()
+        : []
+      return { sales: rows, lines }
+    }, [date]) ?? { sales: [], lines: [] }
+  const sales = dayData.sales
 
   const creditPayments =
     useLiveQuery(
@@ -48,6 +55,31 @@ export function HistoryScreen() {
     ) ?? []
 
   const allSales = useLiveQuery(() => db.sales.toArray(), []) ?? []
+  const products = useLiveQuery(() => db.products.toArray(), []) ?? []
+  const dayExtras =
+    useLiveQuery(async () => {
+      const cash = await db.cashMovements.where('businessDate').equals(date).toArray()
+      const purchaseIds = cash
+        .filter((movement) => movement.reason === 'purchase')
+        .map((movement) => movement.id)
+      const range = windowMillis([date]) ?? [0, 0]
+      const [purchaseMoves, windowMoves] = await Promise.all([
+        purchaseIds.length
+          ? db.stockMovements.where('refId').anyOf(purchaseIds).toArray()
+          : Promise.resolve([]),
+        db.stockMovements
+          .where('createdAt')
+          .between(range[0], range[1], true, false)
+          .toArray(),
+      ])
+      const moves = new Map<string, (typeof purchaseMoves)[number]>()
+      for (const move of [...purchaseMoves, ...windowMoves]) {
+        if (move.reason === 'purchase' || move.reason === 'adjust') {
+          moves.set(move.id, move)
+        }
+      }
+      return { cash, stockMoves: [...moves.values()] }
+    }, [date]) ?? { cash: [], stockMoves: [] }
   const paidMap = useMemo(() => creditPaidMap(creditPayments), [creditPayments])
   const book = useMemo(
     () => outstandingCreditRows(allSales, creditPayments),
@@ -94,6 +126,41 @@ export function HistoryScreen() {
     },
     { count: 0, net: 0, creditCount: 0, voided: 0, voidCount: 0 },
   )
+
+  const cashForJournal = useMemo(() => {
+    const byId = new Map<string, CashMovement>()
+    for (const movement of creditPayments) byId.set(movement.id, movement)
+    for (const movement of dayExtras.cash) byId.set(movement.id, movement)
+    return [...byId.values()]
+  }, [creditPayments, dayExtras.cash])
+  const dayStatement = useMemo(
+    () =>
+      incomeStatement(
+        allSales,
+        dayData.lines,
+        products,
+        cashForJournal,
+        [date],
+        dayExtras.stockMoves,
+      ),
+    [allSales, dayData.lines, products, cashForJournal, date, dayExtras.stockMoves],
+  )
+  const dayTotals = useMemo(() => {
+    let cashSales = 0
+    let creditSales = 0
+    let voided = 0
+    let voidCount = 0
+    for (const sale of sales) {
+      if (sale.status === 'completed') {
+        if (sale.paymentMethod === 'credit') creditSales += sale.total
+        else cashSales += sale.total
+      } else {
+        voided += sale.total
+        voidCount++
+      }
+    }
+    return { cashSales, creditSales, voided, voidCount }
+  }, [sales])
 
   return (
     <div className="relative min-h-[calc(100dvh-84px)] overflow-hidden">
@@ -274,6 +341,81 @@ export function HistoryScreen() {
           )}
         </ul>
 
+        <section className="card mt-5 !p-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-surface-900">Day totals</h2>
+              <p className="text-[11px] text-surface-600">
+                {date} · all staff
+              </p>
+            </div>
+            <span className="rounded-full bg-cyan-400/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-cyan-600">
+              Summary
+            </span>
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <div className="rounded-xl bg-cyan-400/10 p-3">
+              <p className="text-[10px] uppercase tracking-wider text-surface-600">
+                Total revenue
+              </p>
+              <p className="mt-1 font-mono text-xl font-bold text-cyan-600">
+                {formatMaluti(dayStatement.netRevenue)}
+              </p>
+              <p className="mt-0.5 text-[10px] text-surface-600">
+                Gross {formatMaluti(dayStatement.revenue)} · voided{' '}
+                {formatMaluti(dayStatement.returns)}
+              </p>
+            </div>
+            <div className="rounded-xl bg-cyan-400/10 p-3">
+              <p className="text-[10px] uppercase tracking-wider text-surface-600">
+                Net profit
+              </p>
+              <p
+                className={`mt-1 font-mono text-xl font-bold ${
+                  dayStatement.netProfit < 0 ? 'text-surface-700' : 'text-cyan-600'
+                }`}
+              >
+                {formatMaluti(dayStatement.netProfit)}
+              </p>
+              <p className="mt-0.5 text-[10px] text-surface-600">
+                Gross profit {formatMaluti(dayStatement.grossProfit)}
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-3 space-y-1.5 text-xs">
+            <SummaryRow label="Cost of goods sold" value={formatMaluti(dayStatement.cogs)} />
+            <SummaryRow label="Expenses paid" value={formatMaluti(dayStatement.expenses)} />
+            {dayStatement.badDebts !== 0 && (
+              <SummaryRow label="Bad debts written off" value={formatMaluti(dayStatement.badDebts)} />
+            )}
+            {dayStatement.stockAdjust !== 0 && (
+              <SummaryRow
+                label="Stock adjustments"
+                value={formatMaluti(-dayStatement.stockAdjust)}
+              />
+            )}
+            {dayStatement.purchaseVariance !== 0 && (
+              <SummaryRow
+                label="Purchase variance"
+                value={formatMaluti(dayStatement.purchaseVariance)}
+              />
+            )}
+            <SummaryRow label="Cash sales" value={formatMaluti(dayTotals.cashSales)} />
+            <SummaryRow label="Credit sales" value={formatMaluti(dayTotals.creditSales)} />
+            <SummaryRow
+              label="Voided sales"
+              value={`${dayTotals.voidCount} · ${formatMaluti(dayTotals.voided)}`}
+            />
+            <SummaryRow
+              label="Completed sales"
+              value={String(dayStatement.saleCount)}
+            />
+            <SummaryRow label="Items sold" value={String(dayStatement.itemsSold)} />
+          </div>
+        </section>
+
         {creditOpen && (
           <CreditBookSheet
             rows={book}
@@ -293,6 +435,15 @@ export function HistoryScreen() {
           <WriteOffSheet row={writeOffRow} onClose={() => setWriteOffRow(null)} />
         )}
       </div>
+    </div>
+  )
+}
+
+function SummaryRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between gap-2">
+      <span className="text-surface-600">{label}</span>
+      <span className="font-mono text-surface-900">{value}</span>
     </div>
   )
 }
