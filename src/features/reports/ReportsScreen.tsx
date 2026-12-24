@@ -98,7 +98,7 @@ export function ReportsScreen() {
         <div className="absolute inset-0 screen-veil" />
       </div>
 
-      <div className="relative z-10 px-4 py-4">
+      <div className="relative z-10 mx-auto w-full max-w-5xl px-4 py-4 tablet:px-6 tablet:py-6">
         <h1 className="text-xl font-bold text-surface-900">Z-Report</h1>
         <p className="text-xs text-surface-600">
           Cash, sales, credit and customer tabs for the last {days} days

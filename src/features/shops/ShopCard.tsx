@@ -10,7 +10,7 @@ import {
   type ShopProfile,
 } from '@/shops/registry'
 import { addShop, suggestShopCode } from './shopManager'
-import { loadShopName } from '@/features/settings/shopName'
+import { SHOP_NAME_EVENT, loadShopName } from '@/features/settings/shopName'
 import { runSync } from '@/sync/scheduler'
 
 export function ShopCard() {
@@ -23,13 +23,17 @@ export function ShopCard() {
   const [busy, setBusy] = useState<string | null>(null)
 
   useEffect(() => {
-    void loadShopName()
-      .then((name) => {
-        if (!name) return
-        updateShopName(active.id, name)
-        setShops(listShops())
-      })
-      .catch(() => undefined)
+    const refreshNames = () => {
+      void loadShopName()
+        .then((name) => {
+          if (name) updateShopName(active.id, name)
+          setShops(listShops())
+        })
+        .catch(() => undefined)
+    }
+    refreshNames()
+    window.addEventListener(SHOP_NAME_EVENT, refreshNames)
+    return () => window.removeEventListener(SHOP_NAME_EVENT, refreshNames)
   }, [active.id])
 
   const switchTo = async (shop: ShopProfile) => {

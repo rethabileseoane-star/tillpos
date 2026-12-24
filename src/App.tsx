@@ -12,6 +12,8 @@ import { useInstall } from '@/features/install/useInstall'
 import { useAppLock } from '@/features/security/LockContext'
 import { LicenseNotice } from '@/licensing/LicenseGate'
 import { startSync } from '@/sync/scheduler'
+import { useShopName } from '@/features/settings/useShopName'
+import { useDeviceLayout } from '@/ui/useDeviceLayout'
 
 const NAV = [
   { to: '/', label: 'Sell', icon: 'M4 6h16M4 12h16M4 18h10' },
@@ -28,9 +30,9 @@ function TabBar() {
   const { isOwner } = useAppLock()
   const items = NAV.filter((item) => isOwner || !item.ownerOnly)
   return (
-    <nav className="glass-bar fixed inset-x-0 bottom-0 z-40 border-t">
+    <nav className="glass-bar fixed inset-x-0 bottom-0 z-40 border-t lg:hidden">
       {count > 0 && (
-        <div className="flex items-center justify-between border-b border-surface-300 px-4 py-1.5 text-sm">
+        <div className="mx-auto flex max-w-lg items-center justify-between border-b border-surface-300 px-4 py-1.5 text-sm tablet:max-w-2xl">
           <span className="text-surface-600">
             {count} item{count === 1 ? '' : 's'} in cart
           </span>
@@ -39,13 +41,13 @@ function TabBar() {
           </span>
         </div>
       )}
-      <div className="mx-auto flex max-w-lg px-2">
+      <div className="mx-auto flex max-w-lg px-2 tablet:max-w-2xl">
         {items.map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
             end={item.to === '/'}
-            className="flex flex-1 flex-col items-center py-1.5 text-[10px] font-medium"
+            className="flex flex-1 flex-col items-center py-1.5 text-[10px] font-medium tablet:text-xs"
           >
             {({ isActive }) => (
               <span
@@ -62,7 +64,7 @@ function TabBar() {
                   strokeWidth={1.8}
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  className="h-6 w-6"
+                  className="h-6 w-6 tablet:h-7 tablet:w-7"
                 >
                   <path d={item.icon} />
                 </svg>
@@ -73,6 +75,82 @@ function TabBar() {
         ))}
       </div>
     </nav>
+  )
+}
+
+/**
+ * Wide-screen (tablet landscape / desktop) navigation rail. Phones and portrait
+ * tablets keep the bottom bar; only `lg` and up swaps to this rail.
+ */
+function Sidebar({ shopName }: { shopName: string }) {
+  const { count, subtotal } = useCart()
+  const { isOwner } = useAppLock()
+  const items = NAV.filter((item) => isOwner || !item.ownerOnly)
+  return (
+    <aside className="glass-bar sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r px-3 py-4 lg:flex">
+      <div className="flex items-center gap-3 px-2">
+        <img src="/logo.png" alt="TILL" className="h-9 w-9 rounded-lg shadow-lg" />
+        <div className="min-w-0">
+          <p className="text-lg font-bold tracking-tight text-surface-900">TILL</p>
+          <p className="truncate text-xs text-surface-600" title={shopName}>
+            {shopName}
+          </p>
+        </div>
+      </div>
+
+      <nav className="mt-6 flex flex-col gap-1" aria-label="Main">
+        {items.map((item) => (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.to === '/'}
+            className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition"
+          >
+            {({ isActive }) => (
+              <>
+                <span
+                  className={`flex h-9 w-9 items-center justify-center rounded-lg transition ${
+                    isActive
+                      ? 'bg-cyan-400/20 text-cyan-600'
+                      : 'text-surface-600 active:bg-surface-200'
+                  }`}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-5 w-5"
+                  >
+                    <path d={item.icon} />
+                  </svg>
+                </span>
+                <span className={isActive ? 'text-cyan-600' : 'text-surface-700'}>
+                  {item.label}
+                </span>
+              </>
+            )}
+          </NavLink>
+        ))}
+      </nav>
+
+      {count > 0 && (
+        <div className="glass-inset mt-4 rounded-xl px-3 py-2 text-xs">
+          <p className="text-surface-600">
+            {count} item{count === 1 ? '' : 's'} in cart
+          </p>
+          <p className="mt-0.5 font-mono text-base font-semibold text-cyan-600">
+            {formatMaluti(subtotal)}
+          </p>
+        </div>
+      )}
+
+      <p className="mt-auto truncate px-2 pt-6 text-[11px] text-surface-500" title={shopName}>
+        {shopName} · offline first
+      </p>
+    </aside>
   )
 }
 
@@ -114,6 +192,9 @@ function cameraHidden(): boolean {
 function Shell() {
   const [needsInstall, setNeedsInstall] = useState(false)
   const { canInstall } = useInstall()
+  const shopName = useShopName()
+  // Keeps <html data-device> and the tablet-aware layout attribute in sync.
+  useDeviceLayout()
 
   useEffect(() => {
     void repairStockCache()
@@ -121,8 +202,16 @@ function Shell() {
     const check = () => setNeedsInstall(cameraHidden())
     check()
     window.addEventListener('focus', check)
-    return () => window.removeEventListener('focus', check)
+    window.addEventListener('resize', check)
+    return () => {
+      window.removeEventListener('focus', check)
+      window.removeEventListener('resize', check)
+    }
   }, [])
+
+  useEffect(() => {
+    document.title = shopName ? `${shopName} · Till` : 'Till'
+  }, [shopName])
 
   useEffect(() => {
     const prime = () => primeAudio()
@@ -133,22 +222,36 @@ function Shell() {
   useEffect(() => startSync(), [])
 
   return (
-    <div className="flex min-h-dvh flex-col bg-ice-100">
-      <LicenseNotice />
-      <InstallBanner needed={needsInstall} canInstall={canInstall} />
+    <div className="flex min-h-dvh bg-ice-100 lg:flex-row">
+      <Sidebar shopName={shopName} />
 
-      {/* Top bar with TILL logo */}
-      <header className="glass-bar sticky top-0 z-50 border-b px-4 py-3">
-        <div className="flex items-center gap-3">
-          <img src="/logo.png" alt="TILL" className="h-8 w-8 rounded-lg shadow-lg" />
-          <span className="font-bold text-surface-900 text-lg tracking-tight">TILL</span>
-        </div>
-      </header>
+      <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
+        <LicenseNotice />
+        <InstallBanner needed={needsInstall} canInstall={canInstall} />
 
-      <main className="flex-1 pb-24">
-        <Outlet />
-      </main>
-      <TabBar />
+        {/* Top bar with TILL logo and the active shop's title. Hidden on wide
+            screens where the sidebar carries the brand and title instead. */}
+        <header className="glass-bar sticky top-0 z-50 border-b px-4 py-3 tablet:px-6 lg:hidden">
+          <div className="flex items-center gap-3">
+            <img src="/logo.png" alt="TILL" className="h-8 w-8 rounded-lg shadow-lg" />
+            <span className="font-bold text-surface-900 text-lg tracking-tight">TILL</span>
+            <span className="ml-auto flex min-w-0 items-center gap-2">
+              <span className="h-5 w-px shrink-0 bg-surface-300" aria-hidden />
+              <span
+                className="truncate text-sm font-semibold text-surface-700"
+                title={shopName}
+              >
+                {shopName}
+              </span>
+            </span>
+          </div>
+        </header>
+
+        <main className="flex-1 pb-24 lg:pb-0">
+          <Outlet />
+        </main>
+        <TabBar />
+      </div>
     </div>
   )
 }

@@ -114,7 +114,7 @@ export function MoneyScreen() {
         <div className="absolute inset-0 screen-veil" />
       </div>
 
-      <div className="relative z-10 px-4 py-4">
+      <div className="relative z-10 mx-auto w-full max-w-5xl px-4 py-4 tablet:px-6 tablet:py-6">
         <h1 className="text-xl font-bold text-surface-900">Money</h1>
         <p className="text-xs text-surface-600">The till, the stock, and the cash that moves</p>
 
@@ -335,13 +335,13 @@ function QuickAmountSheet({
 
   return (
     <Portal>
-    <div className="fixed inset-0 z-50 flex items-end bg-surface-900/40" onClick={onClose}>
+    <div className="sheet-backdrop fixed inset-0 z-50 flex items-end bg-surface-900/40" onClick={onClose}>
       <div
-        className="glass-panel flex max-h-[92dvh] w-full animate-slideUp flex-col rounded-t-2xl"
+        className="sheet-panel glass-panel flex max-h-[92dvh] w-full animate-slideUp flex-col rounded-t-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-2">
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
+        <div className="sheet-handle mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
         <h2 className="text-lg font-semibold text-surface-900">{config.title}</h2>
         <p className="mt-0.5 text-xs text-surface-600">{config.label}</p>
 
@@ -535,13 +535,13 @@ function BuyStockSheet({ products, onClose }: { products: Product[]; onClose: ()
 
   return (
     <Portal>
-    <div className="fixed inset-0 z-50 flex items-end bg-surface-900/40" onClick={onClose}>
+    <div className="sheet-backdrop fixed inset-0 z-50 flex items-end bg-surface-900/40" onClick={onClose}>
       <div
-        className="glass-panel flex max-h-[92dvh] w-full animate-slideUp flex-col rounded-t-2xl"
+        className="sheet-panel glass-panel flex max-h-[92dvh] w-full animate-slideUp flex-col rounded-t-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-2">
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
+        <div className="sheet-handle mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
         <h2 className="text-lg font-semibold text-surface-900">Bought stock</h2>
         <p className="mt-0.5 text-xs text-surface-600">
           Money leaves the till, stock goes up

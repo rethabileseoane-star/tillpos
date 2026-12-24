@@ -151,7 +151,7 @@ export function CatalogScreen() {
         <div className="absolute inset-0 screen-veil" />
       </div>
 
-      <div className="relative z-10 px-4 py-4">
+      <div className="relative z-10 mx-auto w-full max-w-5xl px-4 py-4 tablet:px-6 tablet:py-6">
         <div className="flex items-center justify-between">
           <h1 className="text-xl font-bold text-surface-900">Catalog</h1>
           <span className="text-xs text-surface-600">
@@ -280,7 +280,7 @@ export function CatalogScreen() {
           </div>
         )}
 
-        <ul className="mt-3 space-y-2">
+        <ul className="mt-3 space-y-2 tablet:grid tablet:grid-cols-2 tablet:gap-2 tablet:space-y-0">
           {filtered.map((p) => (
             <li key={p.id} className="card-white flex items-center gap-3 !py-3">
               {readOnly ? (
@@ -551,13 +551,13 @@ function StockSheet({
 
   return (
     <Portal>
-      <div className="fixed inset-0 z-50 flex items-end bg-surface-900/40" onClick={onClose}>
+      <div className="sheet-backdrop fixed inset-0 z-50 flex items-end bg-surface-900/40" onClick={onClose}>
         <div
-          className="glass-panel flex max-h-[92dvh] w-full animate-slideUp flex-col rounded-t-2xl"
+          className="sheet-panel glass-panel flex max-h-[92dvh] w-full animate-slideUp flex-col rounded-t-2xl"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-2">
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
+            <div className="sheet-handle mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
             <p className="text-xs uppercase tracking-wider text-surface-600">Manage stock</p>
             <h2 className="mt-1 text-lg font-semibold text-surface-900">
               {product?.name ?? 'Item'}

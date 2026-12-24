@@ -461,12 +461,12 @@ function LockEntry({
 
 function CashierRecoverySheet({ name, onClose }: { name: string; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end bg-surface-900/40" onClick={onClose}>
+    <div className="sheet-backdrop fixed inset-0 z-50 flex items-end bg-surface-900/40" onClick={onClose}>
       <div
-        className="glass-panel w-full animate-slideUp rounded-t-2xl p-4 pb-6"
+        className="sheet-panel glass-panel w-full animate-slideUp rounded-t-2xl p-4 pb-6"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
+        <div className="sheet-handle mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
         <h2 className="text-lg font-semibold text-surface-900">Ask the owner</h2>
         <p className="mt-2 text-sm leading-relaxed text-surface-600">
           {name}, your PIN or password can only be reset by the owner. Ask the

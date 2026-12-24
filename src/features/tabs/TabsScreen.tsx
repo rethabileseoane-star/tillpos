@@ -50,7 +50,7 @@ export function TabsScreen() {
         <div className="absolute inset-0 screen-veil" />
       </div>
 
-      <div className="relative z-10 px-4 py-4">
+      <div className="relative z-10 mx-auto w-full max-w-5xl px-4 py-4 tablet:px-6 tablet:py-6">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold text-surface-900">Customer tabs</h1>
@@ -100,7 +100,7 @@ export function TabsScreen() {
             </p>
           </div>
         ) : (
-          <ul className="mt-3 space-y-1.5">
+          <ul className="mt-3 space-y-1.5 tablet:grid tablet:grid-cols-2 tablet:gap-1.5 tablet:space-y-0">
             {filtered.map((row) => (
               <li key={row.tab.id}>
                 <button

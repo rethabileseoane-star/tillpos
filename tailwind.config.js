@@ -10,6 +10,11 @@ export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
+      screens: {
+        // Tablet-sized viewport: wide enough for a tablet and tall enough not to
+        // be a phone turned sideways. The same rule lives in src/ui/useDeviceLayout.ts.
+        tablet: { raw: '(min-width: 768px) and (min-height: 600px)' },
+      },
       colors: {
         surface: {
           900: tone('surface-900'),

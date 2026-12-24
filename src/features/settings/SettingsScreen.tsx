@@ -12,7 +12,9 @@ import { ShopCard } from '@/features/shops/ShopCard'
 import { useInstall } from '@/features/install/useInstall'
 import { LicenseCard } from './LicenseCard'
 import { SyncCard } from './SyncCard'
+import { ShopTitleCard } from './ShopTitleCard'
 import { useTheme, type ThemePreference } from '@/ui/theme'
+import { describeDeviceLayout, useDeviceLayout } from '@/ui/useDeviceLayout'
 
 export function SettingsScreen() {
   const products = useLiveQuery(() => db.products.count(), []) ?? 0
@@ -21,6 +23,7 @@ export function SettingsScreen() {
   const cash = useLiveQuery(() => db.cashMovements.count(), []) ?? 0
 
   const [deviceId] = useState(getDeviceId)
+  const layout = useDeviceLayout()
   const [online, setOnline] = useState(navigator.onLine)
   const [storage, setStorage] = useState('measuring…')
   const [persisted, setPersisted] = useState(false)
@@ -56,14 +59,17 @@ export function SettingsScreen() {
         <div className="absolute inset-0 screen-veil" />
       </div>
 
-      <div className="relative z-10 px-4 py-4">
-        <h1 className="text-xl font-bold text-surface-900">Settings</h1>
+      <div className="relative z-10 mx-auto w-full max-w-3xl px-4 py-4 tablet:px-6 tablet:py-6">
+        <h1 className="text-xl font-bold text-surface-900 tablet:text-2xl">Settings</h1>
 
         <AppearanceCard />
+
+        <ShopTitleCard />
 
         <div className="card mt-3">
           <h2 className="text-sm font-semibold text-surface-900">Device</h2>
           <dl className="mt-2 space-y-1.5 text-sm">
+            <Row label="Layout" value={describeDeviceLayout(layout)} />
             <Row label="Online" value={online ? 'yes' : 'no — working offline'} />
             <Row
               label="Camera available"

@@ -169,7 +169,7 @@ export function HistoryScreen() {
         <div className="absolute inset-0 screen-veil" />
       </div>
 
-      <div className="relative z-10 px-4 py-4">
+      <div className="relative z-10 mx-auto w-full max-w-5xl px-4 py-4 tablet:px-6 tablet:py-6">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-xl font-bold text-surface-900">Sales</h1>
@@ -257,7 +257,7 @@ export function HistoryScreen() {
           <span className="font-mono text-xs text-cyan-600">Open ›</span>
         </button>
 
-        <ul className="mt-3 space-y-2">
+        <ul className="mt-3 space-y-2 tablet:grid tablet:grid-cols-2 tablet:items-start tablet:gap-2 tablet:space-y-0">
           {shownSales.map((sale) => {
             const credit = sale.paymentMethod === 'credit'
             const balance = creditBalance(sale, paidMap)
@@ -687,12 +687,12 @@ function CreditBookSheet({
 }) {
   return (
     <Portal>
-    <div className="fixed inset-0 z-50 flex items-end bg-surface-900/40" onClick={onClose}>
+    <div className="sheet-backdrop fixed inset-0 z-50 flex items-end bg-surface-900/40" onClick={onClose}>
       <div
-        className="glass-panel max-h-[88vh] w-full animate-slideUp overflow-y-auto rounded-t-2xl p-4 pb-6"
+        className="sheet-panel sheet-panel--wide glass-panel max-h-[88vh] w-full animate-slideUp overflow-y-auto rounded-t-2xl p-4 pb-6"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
+        <div className="sheet-handle mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-surface-900">Credit book</h2>
@@ -795,12 +795,12 @@ function CreditPaymentSheet({ row, onClose }: { row: CreditRow; onClose: () => v
 
   return (
     <Portal>
-    <div className="fixed inset-0 z-[60] flex items-end bg-surface-900/40" onClick={onClose}>
+    <div className="sheet-backdrop fixed inset-0 z-[60] flex items-end bg-surface-900/40" onClick={onClose}>
       <div
-        className="glass-panel w-full animate-slideUp rounded-t-2xl p-4 pb-6"
+        className="sheet-panel glass-panel w-full animate-slideUp rounded-t-2xl p-4 pb-6"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
+        <div className="sheet-handle mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
         <p className="text-xs uppercase tracking-wider text-surface-600">Credit payment</p>
         <p className="mt-1 text-lg font-semibold text-surface-900">
           {row.sale.customerName || 'Customer'}
@@ -887,12 +887,12 @@ function WriteOffSheet({ row, onClose }: { row: CreditRow; onClose: () => void }
 
   return (
     <Portal>
-    <div className="fixed inset-0 z-[60] flex items-end bg-surface-900/40" onClick={onClose}>
+    <div className="sheet-backdrop fixed inset-0 z-[60] flex items-end bg-surface-900/40" onClick={onClose}>
       <div
-        className="glass-panel w-full animate-slideUp rounded-t-2xl p-4 pb-6"
+        className="sheet-panel glass-panel w-full animate-slideUp rounded-t-2xl p-4 pb-6"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
+        <div className="sheet-handle mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
         <p className="text-xs uppercase tracking-wider text-surface-600">Write off a debt</p>
         <p className="mt-1 text-lg font-semibold text-surface-900">
           {row.sale.customerName || 'Customer'}

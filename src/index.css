@@ -299,3 +299,42 @@
     scroll-behavior: auto !important;
   }
 }
+
+/*
+ * Tablet layout helpers.
+ *
+ * These sit after the Tailwind utilities so they can adjust the existing
+ * phone-first classes (bottom-aligned sheets, full-bleed panels) without
+ * touching the phone experience. Breakpoint matches `theme.extend.screens.tablet`
+ * and `classifyDevice()`: a viewport at least 768px wide and 600px tall.
+ */
+@media (min-width: 768px) and (min-height: 600px) {
+  /* Bottom sheets become centred dialogs on a tablet. */
+  .sheet-backdrop {
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+    overflow-y: auto;
+  }
+  .sheet-panel {
+    width: 100%;
+    max-width: 32rem;
+    max-height: 88dvh;
+    border-radius: 1.25rem;
+  }
+  .sheet-panel--wide {
+    max-width: 42rem;
+  }
+  .sheet-panel--xl {
+    max-width: 56rem;
+  }
+  .sheet-handle {
+    display: none;
+  }
+
+  /* Keep the camera feed a comfortable 4:3 on tablets in either orientation.
+     The doubled class beats the later `.sm:aspect-[16/9]` utility. */
+  .sell-camera.sell-camera {
+    aspect-ratio: 4 / 3;
+  }
+}
