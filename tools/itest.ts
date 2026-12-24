@@ -10,7 +10,7 @@
  */
 import './setup-env'
 import assert from 'node:assert/strict'
-import { db, repairStockCache, TillDatabase } from '../src/db'
+import { db, repairStockCache, TillDatabase, withSyncMeta } from '../src/db'
 import type { Product } from '../src/db/types'
 import { importProducts, exportProductsCsv } from '../src/features/catalog/csvImport'
 import { exportCatalogPdf } from '../src/features/catalog/exportCatalogPdf'
@@ -791,6 +791,54 @@ async function main() {
     })
     assert.equal(await db.products.count(), before + 1, 'holder was not reused')
     assert.equal((await db.products.get(holder!.id))!.stockQty, -3)
+  })
+
+  await check('a barcode-less product can be saved and sold manually without affecting scanning', async () => {
+    await reset()
+    const make = (name: string, stockQty: number) =>
+      withSyncMeta(undefined, {
+        barcode: '',
+        barcodes: [],
+        name,
+        price: 1200,
+        cost: 800,
+        stockQty,
+        lowStockThreshold: 0,
+        category: 'Bakery',
+        active: true,
+        stockMode: 'unit' as const,
+      }) as Product
+    const first = make('Dessert', 5)
+    const second = make('Other item', 7)
+    await db.products.put(first)
+    await db.products.put(second)
+
+    assert.equal(await db.products.count(), 2, 'barcode-less products should coexist')
+    assert.equal(await lookupProduct(''), undefined, 'empty scan matched a barcode-less item')
+    assert.equal(await lookupProduct('12'), undefined, 'short scan matched a barcode-less item')
+
+    const sale = await commitSale({
+      lines: [
+        {
+          key: 'manual-nobarcode',
+          productId: null,
+          barcode: 'MAN-NOBC',
+          name: 'Dessert',
+          unitPrice: 1200,
+          qty: 2,
+          adHoc: true,
+          stockAtAdd: null,
+          manual: true,
+          stockProductId: first.id,
+          stockQty: 2,
+        },
+      ],
+      paymentMethod: 'cash',
+      amountTendered: 5000,
+    })
+    assert.equal(sale.total, 2400)
+    assert.equal((await db.products.get(first.id))!.stockQty, 3, 'linked stock not deducted')
+    assert.equal((await db.products.get(second.id))!.stockQty, 7, 'other item was touched')
   })
 
   console.log('adjustments and exports')

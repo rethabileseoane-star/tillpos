@@ -58,7 +58,7 @@ export async function exportCatalogPdf(products: Array<{
     const unitProfit = p.price - cost
     const totalProfit = unitProfit * p.stockQty
     return [
-      (p.barcodes ?? [p.barcode]).join('\n'),
+      (p.barcodes ?? [p.barcode]).filter(Boolean).join('\n') || '—',
       p.name,
       p.details ?? '',
       p.category,

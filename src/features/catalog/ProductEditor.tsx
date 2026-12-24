@@ -3,7 +3,7 @@ import { db, withSyncMeta } from '@/db'
 import type { Product, StockMode, StockMovement } from '@/db/types'
 import { formatMaluti, parseAmount } from '@/domain/money'
 import { parseStockQuantity } from '@/domain/stock'
-import { isValidBarcode, normalizeBarcode } from '@/domain/barcode'
+import { normalizeBarcode, validateProductBarcodes } from '@/domain/barcode'
 import { queueEntity } from '@/sync/outbox'
 import { BarcodeScanSheet } from '@/features/scanner/BarcodeScanSheet'
 import { Portal } from '@/ui/Portal'
@@ -14,7 +14,11 @@ interface Props {
 }
 
 export function ProductEditor({ product, onClose }: Props) {
-  const [barcodes, setBarcodes] = useState<string[]>(product?.barcodes ?? [product?.barcode ?? ''])
+  const [barcodes, setBarcodes] = useState<string[]>(() => {
+    if (!product) return ['']
+    if (product.barcodes && product.barcodes.length > 0) return product.barcodes
+    return product.barcode ? [product.barcode] : ['']
+  })
   const [name, setName] = useState(product?.name ?? '')
   const [details, setDetails] = useState(product?.details ?? '')
   const [price, setPrice] = useState(product ? String(product.price / 100) : '')
@@ -42,12 +46,13 @@ export function ProductEditor({ product, onClose }: Props) {
     threshold.trim() === '' ? 0 : parseStockQuantity(threshold, stockMode)
   const stockValid = parsedStock !== null
   const thresholdValid = parsedThreshold !== null && parsedThreshold >= 0
+  const parsedBarcodes = validateProductBarcodes(barcodes)
   const allValid =
     name.trim().length > 0 &&
     parsedPrice !== null &&
     stockValid &&
     thresholdValid &&
-    barcodes.some((b) => isValidBarcode(normalizeBarcode(b)))
+    parsedBarcodes.valid
 
   const addBarcode = () => {
     const next = [...barcodes, '']
@@ -57,7 +62,7 @@ export function ProductEditor({ product, onClose }: Props) {
 
   const removeBarcode = (index: number) => {
     if (barcodes.length <= 1) {
-      setError('A product needs at least one barcode')
+      setError('Clear the barcode field to save without one')
       return
     }
     setBarcodes(barcodes.filter((_, i) => i !== index))
@@ -77,12 +82,12 @@ export function ProductEditor({ product, onClose }: Props) {
     setError(null)
     try {
       await db.transaction('rw', db.products, db.stockMovements, db.outbox, async () => {
-        const normalized = barcodes.map((b) => normalizeBarcode(b)).filter(Boolean)
+        const normalized = validateProductBarcodes(barcodes).barcodes
 
-        const clash = await db.products
-          .where('barcodes')
-          .anyOf(...normalized)
-          .first()
+        const clash =
+          normalized.length > 0
+            ? await db.products.where('barcodes').anyOf(...normalized).first()
+            : undefined
         if (clash && clash.id !== product?.id) {
           throw new Error('That barcode is already used by another item')
         }
@@ -194,9 +199,10 @@ export function ProductEditor({ product, onClose }: Props) {
 
         <div className="mt-4 space-y-3">
           <div>
-            <label className="label" htmlFor="pe-barcodes">Barcodes</label>
+            <label className="label" htmlFor="pe-barcodes">Barcodes (optional)</label>
             <p className="text-[10px] text-surface-600 mb-1">
-              Scan or type each barcode. The first one is the primary.
+              Scan or type each barcode. The first is the primary. Leave blank
+              for items sold manually or by weight without a barcode.
             </p>
             <div className="space-y-2">
               {barcodes.map((bc, i) => (
@@ -237,7 +243,7 @@ export function ProductEditor({ product, onClose }: Props) {
                 </svg>
                 Scan barcode
               </button>
-              {barcodes.some((b) => b && !isValidBarcode(normalizeBarcode(b))) && (
+              {!parsedBarcodes.valid && (
                 <p className="mt-1 text-xs text-surface-700">One or more barcodes look invalid</p>
               )}
             </div>
@@ -417,7 +423,7 @@ export function ProductEditor({ product, onClose }: Props) {
         >
           {!allValid && !error && (
             <p className="mb-2 text-center text-[11px] text-surface-600">
-              Add a name, a price, valid stock and low-stock alert, and at least one barcode (4+ characters) to save.
+              Add a name, a price, and valid stock and low-stock alert to save. Barcodes are optional.
             </p>
           )}
           <div className="flex gap-2">

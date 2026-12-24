@@ -306,7 +306,7 @@ export async function exportProductsCsv(): Promise<Blob> {
   const products = await db.products.orderBy('name').toArray()
   const rows = products.map((p) => ({
     barcode: p.barcode,
-    barcodes: (p.barcodes ?? [p.barcode]).join('; '),
+    barcodes: (p.barcodes ?? [p.barcode]).filter(Boolean).join('; '),
     name: p.name,
     details: p.details ?? '',
     price: (p.price / 100).toFixed(2),

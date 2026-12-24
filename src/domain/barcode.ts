@@ -69,6 +69,20 @@ export function isValidBarcode(code: string): boolean {
 }
 
 /**
+ * Clean a product's barcode list for saving.
+ *
+ * Blank rows are ignored because items sold manually or by weight may have no
+ * barcode at all. Any non-blank code still has to look like a barcode.
+ */
+export function validateProductBarcodes(raw: readonly string[]): {
+  barcodes: string[]
+  valid: boolean
+} {
+  const barcodes = [...new Set(raw.map(normalizeBarcode).filter(Boolean))]
+  return { barcodes, valid: barcodes.every(isValidBarcode) }
+}
+
+/**
  * GS1 modulo-10 check digit for a payload (everything except the check digit).
  * Works from the right, so it covers EAN-8, UPC-A, EAN-13 and GTIN-14.
  */

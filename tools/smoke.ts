@@ -26,6 +26,7 @@ import {
   isValidGtin,
   isValidUpcE,
   normalizeBarcode,
+  validateProductBarcodes,
 } from '../src/domain/barcode'
 import {
   addAdHoc,
@@ -211,6 +212,18 @@ check('accepts alphanumeric and length bounds', () => {
   assert.equal(isValidBarcode('ABC-123'), true)
   assert.equal(isValidBarcode('12'), false)
   assert.equal(isValidBarcode(''), false)
+})
+check('product barcodes are optional but non-blank codes are still validated', () => {
+  assert.deepEqual(validateProductBarcodes(['', '  ']), { barcodes: [], valid: true })
+  assert.deepEqual(validateProductBarcodes([' 6001234567892 ']), {
+    barcodes: ['6001234567892'],
+    valid: true,
+  })
+  assert.equal(validateProductBarcodes(['12']).valid, false)
+  assert.deepEqual(validateProductBarcodes(['ABC-123', 'ABC-123']), {
+    barcodes: ['ABC-123'],
+    valid: true,
+  })
 })
 check('computes the EAN-13 check digit', () => {
   assert.equal(ean13CheckDigit('400638133393'), 1)

@@ -39,7 +39,7 @@ export function CatalogScreen() {
     const q = query.trim().toLowerCase()
     if (!q) return visibleProducts
     return visibleProducts.filter((p) => {
-      const barcodes = p.barcodes ?? [p.barcode]
+      const barcodes = (p.barcodes ?? [p.barcode]).filter(Boolean)
       return (
         p.name.toLowerCase().includes(q) ||
         barcodes.some((b) => b.toLowerCase().includes(q)) ||
@@ -721,11 +721,12 @@ function StockSheet({
 }
 
 function ProductInfo({ product: p }: { product: Product }) {
+  const barcodes = (p.barcodes ?? [p.barcode]).filter(Boolean)
   return (
     <>
       <p className="truncate font-medium text-surface-900">{p.name}</p>
       <p className="font-mono text-xs text-surface-600">
-        {(p.barcodes ?? [p.barcode]).join(', ')}
+        {barcodes.length > 0 ? barcodes.join(', ') : 'No barcode'}
       </p>
       {p.details && (
         <p className="text-[10px] text-surface-500 truncate max-w-[200px]">

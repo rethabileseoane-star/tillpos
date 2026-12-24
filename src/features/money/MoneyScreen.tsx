@@ -468,7 +468,7 @@ function BuyStockSheet({ products, onClose }: { products: Product[]; onClose: ()
         (p) =>
           !term ||
           p.name.toLowerCase().includes(term) ||
-          (p.barcodes ?? [p.barcode]).some((b) => b.toLowerCase().includes(term)),
+          (p.barcodes ?? [p.barcode]).filter(Boolean).some((b) => b.toLowerCase().includes(term)),
       ),
     [active, term],
   )
