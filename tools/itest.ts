@@ -23,6 +23,7 @@ import {
   addStock,
   removeStock,
   businessDate,
+  MANUAL_SALE_BARCODE,
 } from '../src/features/sales/salesService'
 import {
   buyStock,
@@ -656,6 +657,95 @@ async function main() {
     assert.equal(p!.cost, 500, 'ad-hoc item should default cost to its price')
     const lines = await db.saleLines.toArray()
     assert.equal(lines.at(-1)!.productId, p!.id, 'sale line not linked to the new product')
+  })
+
+  console.log('manual sales')
+
+  await check('a manual sale linked to a stock item deducts the typed weight', async () => {
+    await reset()
+    await importProducts(csvFile(CSV))
+    const sugar = (await productByBarcode('6001234567892'))!
+    assert.equal(sugar.stockQty, 40)
+    const sale = await commitSale({
+      lines: [
+        {
+          key: 'manual-1',
+          productId: null,
+          barcode: 'MAN-TEST1',
+          name: '1.5kg sugar',
+          unitPrice: 2250,
+          qty: 1,
+          adHoc: true,
+          stockAtAdd: null,
+          manual: true,
+          stockProductId: sugar.id,
+          stockQty: 1.5,
+        },
+      ],
+      paymentMethod: 'cash',
+      amountTendered: 5000,
+    })
+    assert.equal(sale.total, 2250)
+    assert.equal(sale.change, 2750)
+    const after = (await productByBarcode('6001234567892'))!
+    assert.equal(after.stockQty, 38.5, 'weighted stock was not deducted')
+    assert.equal(await ledgerSum(sugar.id), 38.5, 'weighted movement missing')
+    assert.equal(await db.products.count(), 3, 'unexpected product created')
+  })
+
+  await check('a manual sale without a stock item still completes', async () => {
+    await reset()
+    const before = await db.products.count()
+    const sale = await commitSale({
+      lines: [
+        {
+          key: 'manual-2',
+          productId: null,
+          barcode: 'MAN-TEST2',
+          name: '1kg pork',
+          unitPrice: 5000,
+          qty: 1,
+          adHoc: true,
+          stockAtAdd: null,
+          manual: true,
+          stockProductId: null,
+          stockQty: 1,
+        },
+      ],
+      paymentMethod: 'cash',
+      amountTendered: 10000,
+    })
+    assert.equal(sale.total, 5000)
+    assert.equal(sale.change, 5000)
+    assert.equal(await db.products.count(), before + 1)
+    const holder = await db.products
+      .where('barcode')
+      .equals(MANUAL_SALE_BARCODE)
+      .first()
+    assert.ok(holder, 'manual sale holder missing')
+    assert.equal(holder!.stockQty, -1)
+
+    await commitSale({
+      lines: [
+        {
+          key: 'manual-3',
+          productId: null,
+          barcode: 'MAN-TEST3',
+          name: '2kg beef',
+          unitPrice: 8000,
+          qty: 1,
+          adHoc: true,
+          stockAtAdd: null,
+          manual: true,
+          stockProductId: null,
+          stockQty: 2,
+        },
+      ],
+      paymentMethod: 'cash',
+      amountTendered: 8000,
+    })
+    assert.equal(await db.products.count(), before + 1, 'holder was not reused')
+    assert.equal((await db.products.get(holder!.id))!.stockQty, -3)
   })
 
   console.log('adjustments and exports')

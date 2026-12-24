@@ -16,6 +16,18 @@ import { cartSubtotal } from '@/features/cart/cartStore'
 import { loadTillLabel } from '@/features/settings/tillLabel'
 import { cleanTabName, tabBalance } from '@/features/tabs/tabs'
 import { queueEntity } from '@/sync/outbox'
+import { roundStock } from '@/domain/weight'
+
+/**
+ * Hidden holding product for manual sale lines that are not linked to a
+ * catalog item. It keeps sale lines and the accounting journal consistent
+ * without creating a new visible product on every counter sale.
+ */
+export const MANUAL_SALE_BARCODE = 'MANUAL-SALE'
+
+export function isManualSaleProduct(product: { barcode?: string }): boolean {
+  return product.barcode === MANUAL_SALE_BARCODE
+}
 
 /** Local calendar day as YYYY-MM-DD. Day boundaries follow the device clock. */
 export function businessDate(d: Date = new Date()): string {
@@ -261,9 +273,43 @@ export async function commitSale(input: CommitInput): Promise<Sale> {
 
       for (const line of input.lines) {
         let productId = line.productId
+        const stockDeduct = line.stockQty ?? line.qty
 
-        // An ad-hoc line becomes a real product so the item is scannable next time.
-        if (!productId) {
+        if (line.manual) {
+          // Manual sale lines can optionally point at an existing catalog
+          // product so its stock goes down by the typed weight. If no product
+          // is linked (or it disappeared mid-sale), fall back to the hidden
+          // manual-sale holder instead of blocking the sale.
+          let linked: Product | undefined
+          if (line.stockProductId) {
+            linked = await db.products.get(line.stockProductId)
+            if (linked && linked.deletedAt != null) linked = undefined
+          }
+          if (linked) {
+            productId = linked.id
+          } else {
+            let holder = await db.products
+              .where('barcode')
+              .equals(MANUAL_SALE_BARCODE)
+              .first()
+            if (!holder) {
+              holder = withSyncMeta(undefined, {
+                barcode: MANUAL_SALE_BARCODE,
+                name: 'Manual sale',
+                price: 0,
+                cost: 0,
+                stockQty: 0,
+                lowStockThreshold: 0,
+                category: 'Manual sales',
+                active: false,
+              }) as Product
+              await db.products.put(holder)
+              await queueEntity('products', holder.id, 'upsert', holder)
+            }
+            productId = holder.id
+          }
+        } else if (!productId) {
+          // An ad-hoc barcode becomes a real product so the item is scannable next time.
           const product = withSyncMeta(undefined, {
             barcode: normalizeBarcode(line.barcode),
             name: line.name,
@@ -302,7 +348,7 @@ export async function commitSale(input: CommitInput): Promise<Sale> {
         const current = await db.products.get(productId)
         const movement = withSyncMeta(undefined, {
           productId,
-          delta: -line.qty,
+          delta: -stockDeduct,
           reason: 'sale' as const,
           refId: created.id,
           note: `Sale #${receiptNo}`,
@@ -310,7 +356,7 @@ export async function commitSale(input: CommitInput): Promise<Sale> {
         await db.stockMovements.put(movement)
         await queueEntity('stock_movements', movement.id, 'upsert', movement)
         await db.products.update(productId, {
-          stockQty: (current?.stockQty ?? 0) - line.qty,
+          stockQty: roundStock((current?.stockQty ?? 0) - stockDeduct),
         })
       }
 
@@ -374,7 +420,7 @@ export async function voidSale(saleId: string, reason = ''): Promise<void> {
           // the product, so its LWW timestamp must stay untouched — otherwise
           // a newer catalog change from another till is rejected forever.
           await db.products.update(original.productId, {
-            stockQty: product.stockQty - original.delta,
+            stockQty: roundStock(product.stockQty - original.delta),
           })
         }
       }

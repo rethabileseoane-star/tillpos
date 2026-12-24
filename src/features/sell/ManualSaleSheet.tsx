@@ -1,17 +1,27 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { formatMaluti, parseAmount, type Cents } from '@/domain/money'
 import { newId } from '@/domain/id'
+import { formatWeight, parseWeightFromName, roundStock } from '@/domain/weight'
+import { isManualSaleProduct } from '@/features/sales/salesService'
+import type { Product } from '@/db/types'
 import { Portal } from '@/ui/Portal'
+
+export interface ManualSaleInput {
+  barcode: string
+  name: string
+  unitPrice: Cents
+  qty: number
+  stockProductId?: string | null
+  stockQty?: number
+  manual: true
+}
 
 interface Props {
   open: boolean
+  /** Catalog products available for optional stock deduction. */
+  products: Product[]
   onClose: () => void
-  onSave: (input: {
-    barcode: string
-    name: string
-    unitPrice: Cents
-    qty: number
-  }) => void
+  onSave: (input: ManualSaleInput, options: { completeNow: boolean }) => void
 }
 
 /** Unique placeholder barcode for an item typed straight into the cart. */
@@ -20,22 +30,33 @@ function manualBarcode(): string {
 }
 
 /**
- * Manual sale entry.
+ * Manual sale entry, built for counter-priced goods such as butchery cuts.
  *
- * Lets the cashier type an item name, price and quantity without a barcode.
- * The save callback receives a synthetic `MAN-…` barcode so the line travels
- * through the same ad-hoc cart and checkout path as an unknown scanned code.
+ * The cashier types the item name (weight included, e.g. "1.5kg pork") and the
+ * price. They can optionally link an existing stock-taken product so the
+ * weight in the name reduces its stock. Leaving stock blank still completes
+ * the sale immediately: stock tracking never blocks a counter sale.
  */
-export function ManualSaleSheet({ open, onClose, onSave }: Props) {
+export function ManualSaleSheet({ open, products, onClose, onSave }: Props) {
   const [name, setName] = useState('')
   const [price, setPrice] = useState('')
   const [qty, setQty] = useState('1')
+  const [stockProductId, setStockProductId] = useState('')
+
+  const stockProducts = useMemo(
+    () =>
+      products
+        .filter((p) => p.deletedAt == null && p.active !== false && !isManualSaleProduct(p))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [products],
+  )
 
   useEffect(() => {
     if (open) {
       setName('')
       setPrice('')
       setQty('1')
+      setStockProductId('')
     }
   }, [open])
 
@@ -46,15 +67,27 @@ export function ManualSaleSheet({ open, onClose, onSave }: Props) {
   const qtyValid = /^\d+$/.test(qty.trim()) && Number.isInteger(quantity) && quantity >= 1
   const valid = name.trim().length > 0 && parsed !== null && qtyValid
 
-  const submit = (event?: FormEvent) => {
+  const weight = parseWeightFromName(name)
+  const selectedStockProduct =
+    stockProducts.find((p) => p.id === stockProductId) ?? null
+  // Deduct the weight written in the name; without one, fall back to quantity.
+  const stockDeduct = roundStock((weight ?? 1) * (qtyValid ? quantity : 1))
+
+  const submit = (completeNow: boolean, event?: FormEvent) => {
     event?.preventDefault()
     if (!valid || parsed === null) return
-    onSave({
-      barcode: manualBarcode(),
-      name: name.trim(),
-      unitPrice: parsed,
-      qty: quantity,
-    })
+    onSave(
+      {
+        barcode: manualBarcode(),
+        name: name.trim(),
+        unitPrice: parsed,
+        qty: quantity,
+        stockProductId: selectedStockProduct ? selectedStockProduct.id : null,
+        stockQty: stockDeduct,
+        manual: true,
+      },
+      { completeNow },
+    )
     onClose()
   }
 
@@ -71,22 +104,25 @@ export function ManualSaleSheet({ open, onClose, onSave }: Props) {
           <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-2">
             <div className="sheet-handle mx-auto mb-3 h-1 w-10 rounded-full bg-surface-300" />
 
-            <h2 className="text-lg font-semibold text-surface-900">Manual item</h2>
+            <h2 className="text-lg font-semibold text-surface-900">Manual sale</h2>
             <p className="mt-0.5 text-xs text-surface-600">
-              Type an item directly into the cart. No barcode needed.
+              Type a weighed or counter-priced item. No barcode needed.
             </p>
 
-            <form className="mt-4 space-y-3" onSubmit={submit}>
+            <form
+              className="mt-4 space-y-3"
+              onSubmit={(event) => submit(false, event)}
+            >
               <div>
                 <label className="label" htmlFor="manual-sale-name">
-                  Item name
+                  Item name (include weight if you have it)
                 </label>
                 <input
                   id="manual-sale-name"
                   className="field"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Sugar 1kg"
+                  placeholder="e.g. 1kg pork"
                   maxLength={80}
                   autoFocus
                 />
@@ -121,6 +157,32 @@ export function ManualSaleSheet({ open, onClose, onSave }: Props) {
                 </div>
               </div>
 
+              <div>
+                <label className="label" htmlFor="manual-sale-stock">
+                  Stock item (optional)
+                </label>
+                <select
+                  id="manual-sale-stock"
+                  className="field"
+                  value={stockProductId}
+                  onChange={(e) => setStockProductId(e.target.value)}
+                >
+                  <option value="">No stock item — just record the sale</option>
+                  {stockProducts.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({formatWeight(p.stockQty)} in stock)
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-surface-600">
+                  {selectedStockProduct
+                    ? weight !== null
+                      ? `Stock for ${selectedStockProduct.name} will go down by ${formatWeight(stockDeduct)}. The sale still goes through if stock is low.`
+                      : `No weight found in the name, so ${selectedStockProduct.name} stock will go down by ${formatWeight(stockDeduct)}. You can still complete the sale.`
+                    : 'Choose a product only if stock was counted for it. Otherwise leave this blank and just type the sale.'}
+                </p>
+              </div>
+
               {parsed !== null && qtyValid && (
                 <p className="text-xs text-surface-600">
                   Line total:{' '}
@@ -129,10 +191,6 @@ export function ManualSaleSheet({ open, onClose, onSave }: Props) {
                   </span>
                 </p>
               )}
-
-              <div className="hidden" aria-hidden="true">
-                <button type="submit" tabIndex={-1} />
-              </div>
             </form>
           </div>
 
@@ -145,13 +203,22 @@ export function ManualSaleSheet({ open, onClose, onSave }: Props) {
                 Add an item name, a price and a whole quantity of at least 1.
               </p>
             )}
-            <div className="flex gap-2">
-              <button className="btn-ghost flex-1" onClick={onClose}>
+            <button
+              type="button"
+              className="btn-primary w-full"
+              onClick={() => submit(true)}
+              disabled={!valid}
+            >
+              Complete sale now
+            </button>
+            <div className="mt-2 flex gap-2">
+              <button type="button" className="btn-ghost flex-1" onClick={onClose}>
                 Cancel
               </button>
               <button
-                className="btn-primary flex-1"
-                onClick={() => submit()}
+                type="button"
+                className="btn-ghost flex-1"
+                onClick={() => submit(false)}
                 disabled={!valid}
               >
                 Add to cart

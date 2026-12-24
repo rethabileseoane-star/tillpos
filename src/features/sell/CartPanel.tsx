@@ -51,7 +51,9 @@ export function CartPanel({ lines, products, onChangeQty, onRemove, onClear }: P
                 <p className="font-mono text-xs text-surface-600">
                   {formatMaluti(line.unitPrice)} each
                   {line.adHoc && (
-                    <span className="chip ml-1.5 bg-cyan-400/20 text-cyan-600">ad-hoc</span>
+                    <span className="chip ml-1.5 bg-cyan-400/20 text-cyan-600">
+                      {line.manual ? 'manual' : 'ad-hoc'}
+                    </span>
                   )}
                 </p>
                 {exceeds && (

@@ -4,7 +4,7 @@ import { db, withSyncMeta } from '@/db'
 import type { Product } from '@/db/types'
 import { formatMaluti } from '@/domain/money'
 import { localDate } from '@/domain/time'
-import { addStock, adjustStock, removeStock } from '@/features/sales/salesService'
+import { addStock, adjustStock, removeStock, isManualSaleProduct } from '@/features/sales/salesService'
 import { useAppLock } from '@/features/security/LockContext'
 import { queueEntity } from '@/sync/outbox'
 import { downloadBlob, importProducts, type ImportResult } from './csvImport'
@@ -27,10 +27,11 @@ export function CatalogScreen() {
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; name: string } | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)
 
-  const activeProducts = products.filter((p) => p.deletedAt == null)
-  const deletedProducts = products.filter((p) => p.deletedAt != null)
+  const realProducts = products.filter((p) => !isManualSaleProduct(p))
+  const activeProducts = realProducts.filter((p) => p.deletedAt == null)
+  const deletedProducts = realProducts.filter((p) => p.deletedAt != null)
 
-  const visibleProducts = isOwner && showDeleted ? products : activeProducts
+  const visibleProducts = isOwner && showDeleted ? realProducts : activeProducts
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()

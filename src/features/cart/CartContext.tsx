@@ -17,6 +17,7 @@ import {
   mergeProduct,
   removeLine,
   setQty,
+  type AdHocLineInput,
   type CartLine,
 } from './cartStore'
 
@@ -27,7 +28,7 @@ interface CartContextValue {
   lastScan: { code: string; name: string; price: number; at: number } | null
   unknownCode: string | null
   addProduct: (product: Product) => void
-  addAdHocLine: (input: { barcode: string; name: string; unitPrice: number; qty?: number }) => void
+  addAdHocLine: (input: AdHocLineInput) => void
   changeQty: (key: string, qty: number) => void
   remove: (key: string) => void
   clear: () => void
@@ -60,7 +61,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const addAdHocLine = useCallback(
-    (input: { barcode: string; name: string; unitPrice: number; qty?: number }) => {
+    (input: AdHocLineInput) => {
       setLines((prev) => addAdHoc(prev, input))
       setLastScan({ code: input.barcode, name: input.name, price: input.unitPrice, at: Date.now() })
       setUnknownCode(null)

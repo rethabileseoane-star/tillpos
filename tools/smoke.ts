@@ -35,6 +35,7 @@ import {
   removeLine,
   setQty,
 } from '../src/features/cart/cartStore'
+import { formatWeight, parseWeightFromName } from '../src/domain/weight'
 import type {
   CashMovement,
   CashReason,
@@ -238,6 +239,21 @@ check('plausible scans reject corrupted and non-barcode reads', () => {
   assert.equal(isPlausibleScan('AB', 'code_39'), false)
   assert.equal(isPlausibleScan('SHOP-001', 'Code128'), true)
   assert.equal(isPlausibleScan('bad code!', 'Code128'), false)
+})
+
+console.log('manual weights')
+check('reads kg weights from an item name', () => {
+  assert.equal(parseWeightFromName('1kg pork'), 1)
+  assert.equal(parseWeightFromName('1.5 kg beef'), 1.5)
+  assert.equal(parseWeightFromName('1,25kgs goat'), 1.25)
+})
+check('converts grams to kilograms', () => {
+  assert.equal(parseWeightFromName('500g mince'), 0.5)
+  assert.equal(parseWeightFromName('750 grams'), 0.75)
+})
+check('returns null when no weight is typed', () => {
+  assert.equal(parseWeightFromName('pork'), null)
+  assert.equal(formatWeight(1.5), '1.5')
 })
 
 console.log('cart')

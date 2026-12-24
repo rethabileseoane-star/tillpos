@@ -13,6 +13,25 @@ export interface CartLine {
   adHoc: boolean
   /** Stock at the time of adding, for the low-stock warning. */
   stockAtAdd: number | null
+  /**
+   * Optional catalog product whose stock this line should move. Used by
+   * manual (weighed) sales where the price is typed at the counter.
+   */
+  stockProductId?: string | null
+  /** Units of stock to deduct; defaults to `qty` when omitted. */
+  stockQty?: number
+  /** True for a manual sale line: do not create a catalog product per sale. */
+  manual?: boolean
+}
+
+export interface AdHocLineInput {
+  barcode: string
+  name: string
+  unitPrice: Cents
+  qty?: number
+  stockProductId?: string | null
+  stockQty?: number
+  manual?: boolean
 }
 
 export const emptyCart = (): CartLine[] => []
@@ -69,7 +88,7 @@ export function mergeProduct(
 
 export function addAdHoc(
   lines: CartLine[],
-  input: { barcode: string; name: string; unitPrice: Cents; qty?: number },
+  input: AdHocLineInput,
 ): CartLine[] {
   const qty = input.qty ?? 1
   const existing = lines.find((l) => l.adHoc && l.barcode === input.barcode)
@@ -89,6 +108,9 @@ export function addAdHoc(
       qty,
       adHoc: true,
       stockAtAdd: null,
+      stockProductId: input.stockProductId ?? null,
+      stockQty: input.stockQty,
+      manual: input.manual,
     },
     ...lines,
   ]

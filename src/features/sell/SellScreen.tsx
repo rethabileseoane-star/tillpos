@@ -207,10 +207,12 @@ export function SellScreen() {
 
       <ManualSaleSheet
         open={manualOpen}
+        products={products}
         onClose={() => setManualOpen(false)}
-        onSave={(input) => {
+        onSave={(input, { completeNow }) => {
           addAdHocLine(input)
           feedbackSuccess()
+          if (completeNow) setCheckoutOpen(true)
         }}
       />
 
