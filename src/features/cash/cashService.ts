@@ -2,6 +2,8 @@ import { db, withSyncMeta } from '@/db'
 import type { CashInKind, CashMovement, CashReason, Product, StockMovement } from '@/db/types'
 import type { Cents } from '@/domain/money'
 import { businessDate } from '@/features/sales/salesService'
+import { isValidStockAmount, stockModeOf } from '@/domain/stock'
+import { roundStock } from '@/domain/weight'
 import { queueEntity } from '@/sync/outbox'
 
 /**
@@ -137,9 +139,17 @@ export async function buyStock(items: PurchaseItem[], amountPaid: Cents, note = 
     for (const [productId, qty] of merged) {
       const product: Product | undefined = await db.products.get(productId)
       if (!product) continue
+      const mode = stockModeOf(product)
+      if (qty <= 0 || !isValidStockAmount(qty, mode)) {
+        throw new Error(
+          mode === 'weight'
+            ? 'Enter a weight in kg greater than zero'
+            : 'Enter a whole number greater than zero',
+        )
+      }
       const movement = withSyncMeta(undefined, {
         productId,
-        delta: qty,
+        delta: roundStock(qty),
         reason: 'purchase' as const,
         refId: cash.id,
         note: text,
@@ -150,7 +160,7 @@ export async function buyStock(items: PurchaseItem[], amountPaid: Cents, note = 
       // with a new updatedAt here: the product row is not an edit, and a fresh
       // timestamp would beat a real price/name edit made on another till.
       await db.products.update(productId, {
-        stockQty: (product.stockQty ?? 0) + qty,
+        stockQty: roundStock((product.stockQty ?? 0) + qty),
       })
     }
   })

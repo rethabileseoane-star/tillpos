@@ -3,6 +3,13 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '@/db'
 import type { CashInKind, CashMovement, CashReason, Product } from '@/db/types'
 import { formatMaluti, parseAmount } from '@/domain/money'
+import {
+  formatStockQty,
+  isValidStockAmount,
+  parseStockQuantity,
+  stockModeOf,
+} from '@/domain/stock'
+import { roundStock } from '@/domain/weight'
 import { businessDate } from '@/features/sales/salesService'
 import { lookupProduct } from '@/features/cart/CartContext'
 import {
@@ -440,6 +447,7 @@ function QuickAmountSheet({
 function BuyStockSheet({ products, onClose }: { products: Product[]; onClose: () => void }) {
   const [search, setSearch] = useState('')
   const [sel, setSel] = useState<Record<string, number>>({})
+  const [weightDrafts, setWeightDrafts] = useState<Record<string, string>>({})
   const [amount, setAmount] = useState('')
   const [amountTouched, setAmountTouched] = useState(false)
   const [note, setNote] = useState('')
@@ -481,18 +489,60 @@ function BuyStockSheet({ products, onClose }: { products: Product[]; onClose: ()
   }, [bumped, amountTouched])
 
   const bump = (id: string, by: number) => {
+    const product = byId.get(id)
     setSel((prev) => {
       const next = { ...prev }
-      const qty = Math.max(0, (next[id] ?? 0) + by)
+      const qty = roundStock(Math.max(0, (next[id] ?? 0) + by))
       if (qty === 0) delete next[id]
       else next[id] = qty
+      return next
+    })
+    if (product && stockModeOf(product) === 'weight') {
+      setWeightDrafts((prev) => {
+        const next = { ...prev }
+        delete next[id]
+        return next
+      })
+    }
+  }
+
+  const setWeightQty = (id: string, text: string) => {
+    setWeightDrafts((prev) => ({ ...prev, [id]: text }))
+    const parsed = parseStockQuantity(text, 'weight')
+    setSel((prev) => ({
+      ...prev,
+      [id]: parsed !== null && parsed > 0 ? parsed : 0,
+    }))
+  }
+
+  const removeSelected = (id: string) => {
+    setSel((prev) => {
+      const next = { ...prev }
+      delete next[id]
+      return next
+    })
+    setWeightDrafts((prev) => {
+      const next = { ...prev }
+      delete next[id]
       return next
     })
   }
 
   const paid = parseAmount(amount)
+  const quantitiesValid = Object.keys(sel).every((id) => {
+    const product = byId.get(id)
+    if (!product) return false
+    const tracking = stockModeOf(product)
+    if (id in weightDrafts) {
+      const parsed = parseStockQuantity(weightDrafts[id] ?? '', tracking)
+      return parsed !== null && parsed > 0
+    }
+    const qty = sel[id] ?? 0
+    return qty > 0 && isValidStockAmount(qty, tracking)
+  })
   const canSave =
     Object.keys(sel).length > 0 &&
+    quantitiesValid &&
     paid !== null &&
     paid > 0 &&
     !busy
@@ -506,7 +556,9 @@ function BuyStockSheet({ products, onClose }: { products: Product[]; onClose: ()
     setError(null)
     try {
       await buyStock(
-        Object.entries(sel).map(([productId, qty]) => ({ productId, qty })),
+        Object.entries(sel)
+          .filter(([, qty]) => qty > 0)
+          .map(([productId, qty]) => ({ productId, qty })),
         paid,
         note.trim(),
       )
@@ -566,19 +618,40 @@ function BuyStockSheet({ products, onClose }: { products: Product[]; onClose: ()
         {/* Added so far */}
         {selected.length > 0 && (
           <ul className="glass-inset mt-3 space-y-1.5 rounded-xl p-2.5">
-            {selected.map((p) => (
-              <li key={p.id} className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-sm text-surface-900">{p.name}</span>
-                <span className="font-mono text-[11px] text-surface-600">
-                  {formatMaluti(p.cost ?? p.price)} each
-                </span>
-                <div className="flex items-center gap-2">
-                  <QtyButton label="−" onTap={() => bump(p.id, -1)} />
-                  <span className="w-6 text-center font-mono text-sm">{sel[p.id]}</span>
-                  <QtyButton label="+" onTap={() => bump(p.id, 1)} />
-                </div>
-              </li>
-            ))}
+            {selected.map((p) => {
+              const tracking = stockModeOf(p)
+              const weightMode = tracking === 'weight'
+              return (
+                <li key={p.id} className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-sm text-surface-900">{p.name}</span>
+                  <span className="font-mono text-[11px] text-surface-600">
+                    {formatMaluti(p.cost ?? p.price)}
+                    {weightMode ? '/kg' : ' each'}
+                  </span>
+                  {weightMode ? (
+                    <div className="flex items-center gap-1">
+                      <input
+                        className="w-16 rounded-lg bg-surface-200 px-1 py-1 text-center font-mono text-sm text-surface-900"
+                        inputMode="decimal"
+                        aria-label={`Weight in kg for ${p.name}`}
+                        value={weightDrafts[p.id] ?? (sel[p.id] ? String(sel[p.id]) : '')}
+                        onChange={(e) => setWeightQty(p.id, e.target.value)}
+                        onBlur={(e) => {
+                          if (e.target.value.trim() === '') removeSelected(p.id)
+                        }}
+                      />
+                      <span className="text-[10px] text-surface-600">kg</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <QtyButton label="−" onTap={() => bump(p.id, -1)} />
+                      <span className="w-6 text-center font-mono text-sm">{sel[p.id]}</span>
+                      <QtyButton label="+" onTap={() => bump(p.id, 1)} />
+                    </div>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         )}
 
@@ -590,24 +663,32 @@ function BuyStockSheet({ products, onClose }: { products: Product[]; onClose: ()
           </p>
         ) : (
           <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto">
-            {matches.slice(0, 60).map((p) => (
-              <li key={p.id}>
-                <button
-                  className="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left active:bg-surface-200"
-                  onClick={() => bump(p.id, 1)}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm text-surface-900">{p.name}</span>
-                    <span className="block text-[10px] text-surface-500">
-                      {formatMaluti(p.cost ?? p.price)} each · {p.stockQty} in stock
+            {matches.slice(0, 60).map((p) => {
+              const tracking = stockModeOf(p)
+              const weightMode = tracking === 'weight'
+              return (
+                <li key={p.id}>
+                  <button
+                    className="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left active:bg-surface-200"
+                    onClick={() => bump(p.id, 1)}
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm text-surface-900">{p.name}</span>
+                      <span className="block text-[10px] text-surface-500">
+                        {formatMaluti(p.cost ?? p.price)}
+                        {weightMode ? ' per kg' : ' each'} ·{' '}
+                        {formatStockQty(p.stockQty, tracking)} in stock
+                      </span>
                     </span>
-                  </span>
-                  <span className="font-mono text-lg text-cyan-600">
-                    {sel[p.id] ? `×${sel[p.id]}` : '+'}
-                  </span>
-                </button>
-              </li>
-            ))}
+                    <span className="font-mono text-lg text-cyan-600">
+                      {sel[p.id]
+                        ? `×${sel[p.id]}${weightMode ? 'kg' : ''}`
+                        : '+'}
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         )}
 
@@ -658,7 +739,9 @@ function BuyStockSheet({ products, onClose }: { products: Product[]; onClose: ()
             <p className="mb-2 text-center text-[11px] text-surface-600">
               {Object.keys(sel).length === 0
                 ? 'Add at least one item to record a stock purchase.'
-                : 'Enter the amount you paid to save.'}
+                : !quantitiesValid
+                  ? 'Enter a valid positive weight in kg or quantity for every item.'
+                  : 'Enter the amount you paid to save.'}
             </p>
           )}
           <div className="flex gap-2">

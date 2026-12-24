@@ -1,6 +1,7 @@
 import type { CartLine } from '@/features/cart/cartStore'
 import { lineTotal, linesExceedingStock } from '@/features/cart/cartStore'
 import { formatMaluti } from '@/domain/money'
+import { formatStockQty, stockModeOf } from '@/domain/stock'
 import type { Product } from '@/db/types'
 
 interface Props {
@@ -38,6 +39,9 @@ export function CartPanel({ lines, products, onChangeQty, onRemove, onClear }: P
       <ul className="space-y-2">
         {lines.map((line) => {
           const product = products.find((p) => p.id === line.productId)
+          const tracking = stockModeOf(product)
+          const priceUnit =
+            product && tracking === 'weight' && !line.adHoc ? 'per kg' : 'each'
           const exceeds = line.stockAtAdd !== null && line.qty > line.stockAtAdd
           const low =
             !exceeds &&
@@ -49,7 +53,7 @@ export function CartPanel({ lines, products, onChangeQty, onRemove, onClear }: P
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium text-surface-900">{line.name}</p>
                 <p className="font-mono text-xs text-surface-600">
-                  {formatMaluti(line.unitPrice)} each
+                  {formatMaluti(line.unitPrice)} {priceUnit}
                   {line.adHoc && (
                     <span className="chip ml-1.5 bg-cyan-400/20 text-cyan-600">
                       {line.manual ? 'manual' : 'ad-hoc'}
@@ -58,7 +62,8 @@ export function CartPanel({ lines, products, onChangeQty, onRemove, onClear }: P
                 </p>
                 {exceeds && (
                   <p className="mt-0.5 text-[11px] text-surface-700">
-                    Only {line.stockAtAdd} in stock
+                    Only{' '}
+                    {formatStockQty(line.stockAtAdd ?? line.qty, tracking)} in stock
                   </p>
                 )}
                 {low && (

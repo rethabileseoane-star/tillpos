@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { formatMaluti, parseAmount, type Cents } from '@/domain/money'
 import { newId } from '@/domain/id'
-import { formatWeight, parseWeightFromName, roundStock } from '@/domain/weight'
+import { parseWeightFromName } from '@/domain/weight'
+import { formatStockQty, stockDeductionForManualSale, stockModeOf } from '@/domain/stock'
 import { isManualSaleProduct } from '@/features/sales/salesService'
 import type { Product } from '@/db/types'
 import { Portal } from '@/ui/Portal'
@@ -70,8 +71,13 @@ export function ManualSaleSheet({ open, products, onClose, onSave }: Props) {
   const weight = parseWeightFromName(name)
   const selectedStockProduct =
     stockProducts.find((p) => p.id === stockProductId) ?? null
-  // Deduct the weight written in the name; without one, fall back to quantity.
-  const stockDeduct = roundStock((weight ?? 1) * (qtyValid ? quantity : 1))
+  const selectedStockMode = stockModeOf(selectedStockProduct)
+  const lineQty = qtyValid ? quantity : 1
+  const stockDeduct = stockDeductionForManualSale(
+    weight,
+    lineQty,
+    selectedStockMode,
+  )
 
   const submit = (completeNow: boolean, event?: FormEvent) => {
     event?.preventDefault()
@@ -170,15 +176,17 @@ export function ManualSaleSheet({ open, products, onClose, onSave }: Props) {
                   <option value="">No stock item — just record the sale</option>
                   {stockProducts.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} ({formatWeight(p.stockQty)} in stock)
+                      {p.name} ({formatStockQty(p.stockQty, stockModeOf(p))} in stock)
                     </option>
                   ))}
                 </select>
                 <p className="mt-1.5 text-[11px] leading-relaxed text-surface-600">
                   {selectedStockProduct
-                    ? weight !== null
-                      ? `Stock for ${selectedStockProduct.name} will go down by ${formatWeight(stockDeduct)}. The sale still goes through if stock is low.`
-                      : `No weight found in the name, so ${selectedStockProduct.name} stock will go down by ${formatWeight(stockDeduct)}. You can still complete the sale.`
+                    ? selectedStockMode === 'weight'
+                      ? weight !== null
+                        ? `Stock for ${selectedStockProduct.name} will go down by ${formatStockQty(stockDeduct, 'weight')}. The sale still goes through if stock is low.`
+                        : `No weight found in the name, so ${selectedStockProduct.name} stock will go down by ${formatStockQty(stockDeduct, 'weight')}. You can still complete the sale.`
+                      : `This item is tracked in units, so ${selectedStockProduct.name} stock will go down by ${formatStockQty(stockDeduct, 'unit')}. The sale still goes through if stock is low.`
                     : 'Choose a product only if stock was counted for it. Otherwise leave this blank and just type the sale.'}
                 </p>
               </div>

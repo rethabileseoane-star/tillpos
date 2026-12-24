@@ -3,6 +3,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, withSyncMeta } from '@/db'
 import type { Product } from '@/db/types'
 import { formatMaluti } from '@/domain/money'
+import { formatStockQty, parseStockQuantity, stockModeOf } from '@/domain/stock'
+import { roundStock } from '@/domain/weight'
 import { localDate } from '@/domain/time'
 import { addStock, adjustStock, removeStock, isManualSaleProduct } from '@/features/sales/salesService'
 import { useAppLock } from '@/features/security/LockContext'
@@ -60,6 +62,22 @@ export function CatalogScreen() {
     () => activeProducts.reduce((sum, p) => sum + p.price * p.stockQty, 0),
     [activeProducts],
   )
+
+  const hasUnitStock = activeProducts.some((p) => stockModeOf(p) === 'unit')
+  const hasWeightStock = activeProducts.some((p) => stockModeOf(p) === 'weight')
+  const unitsOnHand = activeProducts
+    .filter((p) => stockModeOf(p) === 'unit')
+    .reduce((sum, p) => sum + p.stockQty, 0)
+  const kgOnHand = activeProducts
+    .filter((p) => stockModeOf(p) === 'weight')
+    .reduce((sum, p) => sum + p.stockQty, 0)
+  const onHandLabel =
+    [
+      hasUnitStock ? formatStockQty(unitsOnHand, 'unit') : '',
+      hasWeightStock ? formatStockQty(kgOnHand, 'weight') : '',
+    ]
+      .filter(Boolean)
+      .join(' · ') || '0 units'
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return
@@ -351,13 +369,17 @@ export function CatalogScreen() {
                         : 'text-surface-800'
                   }`}
                 >
-                  {p.stockQty}
+                  {formatStockQty(p.stockQty, stockModeOf(p))}
                 </p>
-                <p className="font-mono text-xs text-cyan-600">{formatMaluti(p.price)}</p>
+                <p className="font-mono text-xs text-cyan-600">
+                  {formatMaluti(p.price)}
+                  {stockModeOf(p) === 'weight' ? '/kg' : ''}
+                </p>
                 {!readOnly && (
                   <>
                     <p className="font-mono text-xs text-surface-500">
                       {formatMaluti(p.cost ?? p.price)}
+                      {stockModeOf(p) === 'weight' ? '/kg' : ''}
                     </p>
                     {(() => {
                       const cost = p.cost ?? p.price
@@ -367,7 +389,7 @@ export function CatalogScreen() {
                         <>
                           <p className="font-mono text-xs ${
                             unitProfit < 0 ? 'text-surface-700' : 'text-cyan-600'
-                          }">M{u(unitProfit)} each</p>
+                          }">M{u(unitProfit)} {stockModeOf(p) === 'weight' ? '/kg' : 'each'}</p>
                           <p className="font-mono text-xs text-surface-500">M{u(totalProfit)} total</p>
                         </>
                       )
@@ -398,7 +420,7 @@ export function CatalogScreen() {
               <div>
                 <p className="text-surface-600 uppercase text-[10px] tracking-wider">Stock on hand</p>
                 <p className="font-mono text-sm font-semibold text-surface-900">
-                  {activeProducts.reduce((s, p) => s + p.stockQty, 0)} units
+                  {onHandLabel}
                 </p>
               </div>
               {!readOnly && (
@@ -493,35 +515,48 @@ function StockSheet({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const tracking = product ? stockModeOf(product) : 'unit'
+  const weightMode = tracking === 'weight'
   const current = product?.stockQty ?? 0
-  const qty = Number(quantity.trim())
-  const whole = quantity.trim() !== '' && Number.isInteger(qty)
+  const qty = quantity.trim() === '' ? null : parseStockQuantity(quantity, tracking)
+  const qtyValid = qty !== null
   const valid =
-    mode === 'set'
-      ? whole && qty >= 0
-      : whole && qty > 0 && (mode === 'add' || qty <= current)
+    qty !== null &&
+    (mode === 'set'
+      ? qty >= 0
+      : qty > 0 && (mode === 'add' || qty <= current))
   const next =
-    valid && product
-      ? mode === 'add'
-        ? current + qty
-        : mode === 'remove'
-          ? current - qty
-          : qty
+    valid && product && qty !== null
+      ? roundStock(
+          mode === 'add' ? current + qty : mode === 'remove' ? current - qty : qty,
+        )
       : null
   const quick =
-    mode === 'add' ? [1, 5, 10, 24] : mode === 'remove' ? [1, 2, 5, 10] : []
+    mode === 'set'
+      ? []
+      : weightMode
+        ? mode === 'add'
+          ? [0.5, 1, 5, 10]
+          : [0.5, 1, 2, 5]
+        : mode === 'add'
+          ? [1, 5, 10, 24]
+          : [1, 2, 5, 10]
 
   const hint =
     next !== null
-      ? `New stock level: ${next}`
-      : mode === 'remove' && whole && qty > 0 && qty > current
-        ? `Only ${Math.max(0, current)} in stock`
+      ? `New stock level: ${formatStockQty(next, tracking)}`
+      : mode === 'remove' && qtyValid && qty !== null && qty > 0 && qty > current
+        ? `Only ${formatStockQty(Math.max(0, current), tracking)} in stock`
         : mode === 'set'
-          ? 'Enter a whole number of zero or more'
-          : 'Enter a whole number greater than zero'
+          ? weightMode
+            ? 'Enter a weight in kg of zero or more'
+            : 'Enter a whole number of zero or more'
+          : weightMode
+            ? 'Enter a weight in kg greater than zero'
+            : 'Enter a whole number greater than zero'
 
   const submit = async () => {
-    if (!product || !valid || next === null) return
+    if (!product || !valid || next === null || qty === null) return
     setBusy(true)
     setError(null)
     try {
@@ -564,7 +599,10 @@ function StockSheet({
               {product?.name ?? 'Item'}
             </h2>
             <p className="mt-0.5 text-xs text-surface-600">
-              Current stock: <span className="font-mono text-surface-900">{current}</span>
+              Current stock:{' '}
+              <span className="font-mono text-surface-900">
+                {formatStockQty(current, tracking)}
+              </span>
             </p>
 
             <div className="mt-4 grid grid-cols-3 gap-2">
@@ -600,17 +638,18 @@ function StockSheet({
                 : mode === 'remove'
                   ? 'Quantity to remove'
                   : 'New stock level'}
+              {weightMode ? ' (kg)' : ''}
             </label>
             <input
               id="stock-qty"
               className="field text-center font-mono text-2xl"
-              inputMode="numeric"
+              inputMode={weightMode ? 'decimal' : 'numeric'}
               value={quantity}
               onChange={(e) => {
                 setQuantity(e.target.value)
                 setError(null)
               }}
-              placeholder="0"
+              placeholder={weightMode ? '0.0' : '0'}
               autoFocus
             />
             {quick.length > 0 && (

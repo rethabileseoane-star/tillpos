@@ -1,5 +1,7 @@
 import { jsPDF } from 'jspdf'
+import type { StockMode } from '@/db/types'
 import { formatMaluti } from '@/domain/money'
+import { formatStockQty, stockModeOf } from '@/domain/stock'
 
 /**
  * Build a PDF of the full product catalog: barcode(s), name, details, category,
@@ -21,6 +23,7 @@ export async function exportCatalogPdf(products: Array<{
   lowStockThreshold: number
   category: string
   active: boolean
+  stockMode?: StockMode
 }>): Promise<Blob> {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const pageWidth = doc.internal.pageSize.getWidth()
@@ -62,14 +65,27 @@ export async function exportCatalogPdf(products: Array<{
       money(cost),
       money(p.price),
       money(unitProfit),
-      String(p.stockQty),
+      formatStockQty(p.stockQty, stockModeOf(p)),
       money(totalProfit),
     ]
   })
 
   const totalCost = products.reduce((s, p) => s + (p.cost ?? p.price) * p.stockQty, 0)
   const totalRetail = products.reduce((s, p) => s + p.price * p.stockQty, 0)
-  const totalQty = products.reduce((s, p) => s + p.stockQty, 0)
+  const hasUnitStock = products.some((p) => stockModeOf(p) === 'unit')
+  const hasWeightStock = products.some((p) => stockModeOf(p) === 'weight')
+  const unitTotal = products
+    .filter((p) => stockModeOf(p) === 'unit')
+    .reduce((s, p) => s + p.stockQty, 0)
+  const weightTotal = products
+    .filter((p) => stockModeOf(p) === 'weight')
+    .reduce((s, p) => s + p.stockQty, 0)
+  const totalQtyText = [
+    hasUnitStock ? formatStockQty(unitTotal, 'unit') : '',
+    hasWeightStock ? formatStockQty(weightTotal, 'weight') : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
   const totalProfit = totalRetail - totalCost
   const totalsRow = [
     '',
@@ -79,13 +95,13 @@ export async function exportCatalogPdf(products: Array<{
     money(totalCost),
     money(totalRetail),
     '',
-    String(totalQty),
+    totalQtyText,
     money(totalProfit),
   ]
 
   // Fractions of the available width. They must sum to 1 so no column runs off
   // the right edge of the page.
-  const fractions = [0.14, 0.18, 0.16, 0.1, 0.09, 0.09, 0.09, 0.04, 0.11]
+  const fractions = [0.13, 0.17, 0.14, 0.09, 0.09, 0.09, 0.09, 0.09, 0.11]
   const colWidths = fractions.map((f) => f * tableWidth)
   const colX = colWidths.map((_, i) =>
     colWidths.slice(0, i).reduce((sum, w) => sum + w, margin),

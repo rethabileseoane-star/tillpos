@@ -36,6 +36,13 @@ import {
   setQty,
 } from '../src/features/cart/cartStore'
 import { formatWeight, parseWeightFromName } from '../src/domain/weight'
+import {
+  formatStockQty,
+  isValidStockAmount,
+  parseStockQuantity,
+  stockDeductionForManualSale,
+  stockModeOf,
+} from '../src/domain/stock'
 import type {
   CashMovement,
   CashReason,
@@ -254,6 +261,35 @@ check('converts grams to kilograms', () => {
 check('returns null when no weight is typed', () => {
   assert.equal(parseWeightFromName('pork'), null)
   assert.equal(formatWeight(1.5), '1.5')
+})
+
+console.log('stock modes')
+check('products without a stock mode are tracked in units', () => {
+  assert.equal(stockModeOf({}), 'unit')
+  assert.equal(stockModeOf({ stockMode: 'weight' }), 'weight')
+})
+
+check('unit stock accepts whole numbers only; weight stock accepts decimals', () => {
+  assert.equal(isValidStockAmount(40, 'unit'), true)
+  assert.equal(isValidStockAmount(1.5, 'unit'), false)
+  assert.equal(isValidStockAmount(1.5, 'weight'), true)
+  assert.equal(isValidStockAmount(1.2345, 'weight'), false)
+  assert.equal(parseStockQuantity('1,5', 'weight'), 1.5)
+  assert.equal(parseStockQuantity('1.5', 'unit'), null)
+  assert.equal(parseStockQuantity('12', 'unit'), 12)
+})
+
+check('stock values are displayed in units or kilograms', () => {
+  assert.equal(formatStockQty(40, 'unit'), '40 units')
+  assert.equal(formatStockQty(1, 'unit'), '1 unit')
+  assert.equal(formatStockQty(98.5, 'weight'), '98.5 kg')
+})
+
+check('manual sales deduct weight only for weight-tracked products', () => {
+  assert.equal(stockDeductionForManualSale(1.5, 1, 'weight'), 1.5)
+  assert.equal(stockDeductionForManualSale(1.5, 2, 'weight'), 3)
+  assert.equal(stockDeductionForManualSale(null, 2, 'weight'), 2)
+  assert.equal(stockDeductionForManualSale(1.5, 2, 'unit'), 2)
 })
 
 console.log('cart')

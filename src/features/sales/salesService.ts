@@ -17,6 +17,7 @@ import { loadTillLabel } from '@/features/settings/tillLabel'
 import { cleanTabName, tabBalance } from '@/features/tabs/tabs'
 import { queueEntity } from '@/sync/outbox'
 import { roundStock } from '@/domain/weight'
+import { isValidStockAmount, stockModeOf } from '@/domain/stock'
 
 /**
  * Hidden holding product for manual sale lines that are not linked to a
@@ -302,6 +303,7 @@ export async function commitSale(input: CommitInput): Promise<Sale> {
                 lowStockThreshold: 0,
                 category: 'Manual sales',
                 active: false,
+                stockMode: 'unit' as const,
               }) as Product
               await db.products.put(holder)
               await queueEntity('products', holder.id, 'upsert', holder)
@@ -321,6 +323,7 @@ export async function commitSale(input: CommitInput): Promise<Sale> {
             lowStockThreshold: 0,
             category: 'Uncategorised',
             active: true,
+            stockMode: 'unit' as const,
           }) as Product
           await db.products.put(product)
           await queueEntity('products', product.id, 'upsert', product)
@@ -527,7 +530,30 @@ async function writeStockAdjustment(
   await queueEntity('stock_movements', movement.id, 'upsert', movement)
   // The movement is the edit; the cached balance is not. Keep updatedAt and
   // rev unchanged so other tills' catalog edits still win a merge.
-  await db.products.update(product.id, { stockQty: product.stockQty + delta })
+  await db.products.update(product.id, {
+    stockQty: roundStock(product.stockQty + delta),
+  })
+}
+
+function assertStockAmount(qty: number, mode: 'unit' | 'weight', allowZero = false): void {
+  if (!Number.isFinite(qty) || !isValidStockAmount(qty, mode)) {
+    throw new Error(
+      mode === 'weight'
+        ? allowZero
+          ? 'Enter a weight in kg with up to 3 decimals'
+          : 'Enter a weight in kg greater than zero'
+        : allowZero
+          ? 'Enter a whole number'
+          : 'Enter a whole number greater than zero',
+    )
+  }
+  if (!allowZero && qty <= 0) {
+    throw new Error(
+      mode === 'weight'
+        ? 'Enter a weight greater than zero'
+        : 'Enter a whole number greater than zero',
+    )
+  }
 }
 
 /** Manual stock correction. Always appends a movement, never edits history. */
@@ -536,14 +562,11 @@ export async function adjustStock(
   newQty: number,
   note: string,
 ): Promise<void> {
-  if (!Number.isInteger(newQty)) {
-    throw new Error('Enter a whole number')
-  }
-
   await db.transaction('rw', db.products, db.stockMovements, db.outbox, async () => {
     const product = await db.products.get(productId)
     if (!product) throw new Error('Product not found')
-    const delta = newQty - product.stockQty
+    assertStockAmount(newQty, stockModeOf(product), true)
+    const delta = roundStock(newQty - product.stockQty)
     if (delta === 0) return
     await writeStockAdjustment(product, delta, note)
   })
@@ -560,14 +583,11 @@ export async function addStock(
   qty: number,
   note: string,
 ): Promise<void> {
-  if (!Number.isInteger(qty) || qty <= 0) {
-    throw new Error('Enter a whole number greater than zero')
-  }
-
   await db.transaction('rw', db.products, db.stockMovements, db.outbox, async () => {
     const product = await db.products.get(productId)
     if (!product) throw new Error('Product not found')
-    await writeStockAdjustment(product, qty, note)
+    assertStockAmount(qty, stockModeOf(product))
+    await writeStockAdjustment(product, roundStock(qty), note)
   })
 }
 
@@ -580,17 +600,14 @@ export async function removeStock(
   qty: number,
   note: string,
 ): Promise<void> {
-  if (!Number.isInteger(qty) || qty <= 0) {
-    throw new Error('Enter a whole number greater than zero')
-  }
-
   await db.transaction('rw', db.products, db.stockMovements, db.outbox, async () => {
     const product = await db.products.get(productId)
     if (!product) throw new Error('Product not found')
+    assertStockAmount(qty, stockModeOf(product))
     if (qty > product.stockQty) {
       throw new Error(`Only ${Math.max(0, product.stockQty)} in stock`)
     }
-    await writeStockAdjustment(product, -qty, note)
+    await writeStockAdjustment(product, -roundStock(qty), note)
   })
 }
 

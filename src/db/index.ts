@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import { newId } from '@/domain/id'
+import { roundStock } from '@/domain/weight'
 import { getActiveShop, type ShopProfile } from '@/shops/registry'
 import type {
   AppSettings,
@@ -188,7 +189,7 @@ export async function repairStockCache(): Promise<void> {
   const movements = await db.stockMovements.toArray()
   const totals = new Map<string, number>()
   for (const m of movements) {
-    totals.set(m.productId, (totals.get(m.productId) ?? 0) + m.delta)
+    totals.set(m.productId, roundStock((totals.get(m.productId) ?? 0) + m.delta))
   }
   await db.transaction('rw', db.products, db.stockMovements, async () => {
     const products = await db.products.toArray()

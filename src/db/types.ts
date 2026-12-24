@@ -20,6 +20,9 @@ export interface SyncMeta {
 
 export type StockReason = 'sale' | 'void' | 'import' | 'adjust' | 'opening' | 'purchase'
 
+/** How a product's stock is counted and deducted at the till. */
+export type StockMode = 'unit' | 'weight'
+
 export interface Product extends SyncMeta {
   /** Primary EAN-13, UPC-A, Code128, or any other scanned payload. Indexed. */
   barcode: string
@@ -43,6 +46,11 @@ export interface Product extends SyncMeta {
   lowStockThreshold: number
   category: string
   active: boolean
+  /**
+   * Unit products count in whole pieces; weight products count in kg and
+   * accept decimal stock. Missing means 'unit' for rows from older builds.
+   */
+  stockMode?: StockMode
 }
 
 /**
@@ -259,4 +267,6 @@ export interface ProductDraft {
    */
   lowStockThreshold: number | null
   category: string
+  /** `null` means the file did not state a stock type; keep the existing one. */
+  stockMode: StockMode | null
 }

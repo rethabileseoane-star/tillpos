@@ -38,6 +38,8 @@ import {
 } from '../src/features/cash/cashService'
 import { mergeProduct, setQty } from '../src/features/cart/cartStore'
 import { lookupProduct } from '../src/features/cart/CartContext'
+import { parseWeightFromName } from '../src/domain/weight'
+import { stockDeductionForManualSale, stockModeOf } from '../src/domain/stock'
 import { exportSalesCsv } from '../src/features/reports/exportCsv'
 import {
   exportCashLedgerCsv,
@@ -156,6 +158,12 @@ const CSV = [
   '6001234567892,Sugar 1kg,1500,1400,40,10,Grocery',
   '6001234567908,Salt 1kg,800,700,0,8,Grocery',
   '6001234567814,Cooking Oil 1L,6500,6000,12,5,Grocery',
+].join('\n')
+
+const WEIGHT_CSV = [
+  'barcode,name,price,cost,stockQty,lowStockThreshold,category,stockMode',
+  '6001234567001,Pork,8000,6000,100,5,Butchery,weight',
+  '6001234567018,Sugar 1kg,1500,1400,40,10,Grocery,unit',
 ].join('\n')
 
 const csvFile = (text: string, name = 'products.csv') =>
@@ -665,6 +673,7 @@ async function main() {
     await reset()
     await importProducts(csvFile(CSV))
     const sugar = (await productByBarcode('6001234567892'))!
+    await db.products.update(sugar.id, { stockMode: 'weight' })
     assert.equal(sugar.stockQty, 40)
     const sale = await commitSale({
       lines: [
@@ -691,6 +700,42 @@ async function main() {
     assert.equal(after.stockQty, 38.5, 'weighted stock was not deducted')
     assert.equal(await ledgerSum(sugar.id), 38.5, 'weighted movement missing')
     assert.equal(await db.products.count(), 3, 'unexpected product created')
+  })
+
+  await check('a manual sale for a unit stock item deducts quantity, not typed weight', async () => {
+    await reset()
+    await importProducts(csvFile(CSV))
+    const sugar = (await productByBarcode('6001234567892'))!
+    assert.equal(stockModeOf(sugar), 'unit')
+    const stockQty = stockDeductionForManualSale(
+      parseWeightFromName('1.5kg sugar'),
+      1,
+      stockModeOf(sugar),
+    )
+    assert.equal(stockQty, 1)
+    const sale = await commitSale({
+      lines: [
+        {
+          key: 'manual-unit',
+          productId: null,
+          barcode: 'MAN-TEST4',
+          name: '1.5kg sugar',
+          unitPrice: 2250,
+          qty: 1,
+          adHoc: true,
+          stockAtAdd: null,
+          manual: true,
+          stockProductId: sugar.id,
+          stockQty,
+        },
+      ],
+      paymentMethod: 'cash',
+      amountTendered: 5000,
+    })
+    assert.equal(sale.total, 2250, 'final price must not be multiplied by weight')
+    const after = (await productByBarcode('6001234567892'))!
+    assert.equal(after.stockQty, 39, 'unit stock should fall by the quantity only')
+    assert.equal(await ledgerSum(sugar.id), 39)
   })
 
   await check('a manual sale without a stock item still completes', async () => {
@@ -851,6 +896,50 @@ async function main() {
     const p = (await productByBarcode('1111111111111'))!
     assert.deepEqual(p.barcodes, ['1111111111111', '2222222222222'])
     assert.equal((await lookupProduct('2222222222222'))?.id, p.id, 'alias does not resolve')
+  })
+
+  await check('weight stock imports decimals, adjusts in kg, and exports its mode', async () => {
+    await reset()
+    const res = await importProducts(csvFile(WEIGHT_CSV))
+    assert.equal(res.created, 2, JSON.stringify(res.errors))
+    const pork = (await productByBarcode('6001234567001'))!
+    const sugar = (await productByBarcode('6001234567018'))!
+    assert.equal(stockModeOf(pork), 'weight')
+    assert.equal(pork.stockQty, 100)
+    assert.equal(stockModeOf(sugar), 'unit')
+
+    await adjustStock(pork.id, 98.5, 'weighed stock')
+    await addStock(pork.id, 1.25, 'delivery')
+    await removeStock(pork.id, 0.75, 'trim')
+    const after = (await productByBarcode('6001234567001'))!
+    assert.equal(after.stockQty, 99, 'decimal kg adjustments did not add up')
+    assert.equal(await ledgerSum(pork.id), 99)
+
+    await assert.rejects(addStock(pork.id, 0.1234, 'too precise'), /weight/i)
+    await assert.rejects(addStock(sugar.id, 0.5, 'fraction'), /greater than zero/i)
+    assert.equal((await productByBarcode('6001234567001'))!.stockQty, 99)
+
+    const text = await (await exportProductsCsv()).text()
+    assert.match(text, /Pork,.*Butchery,weight/)
+    assert.match(text, /Sugar 1kg,.*Grocery,unit/)
+
+    const round = await importProducts(csvFile(text, 'weight-roundtrip.csv'))
+    assert.equal(round.skipped, 0, JSON.stringify(round.errors))
+    const roundPork = (await productByBarcode('6001234567001'))!
+    assert.equal(stockModeOf(roundPork), 'weight')
+    assert.equal(roundPork.stockQty, 99)
+  })
+
+  await check('fractional unit stock is rejected by import', async () => {
+    await reset()
+    const bad = [
+      'barcode,name,price,stockQty,stockMode',
+      '6001234567025,Bad unit,100,1.5,unit',
+    ].join('\n')
+    const res = await importProducts(csvFile(bad, 'bad-unit-stock.csv'))
+    assert.equal(res.created, 0)
+    assert.equal(res.skipped, 1)
+    assert.match(res.errors[0]!.reason, /bad stock/i)
   })
 
   await check('void restores exact stock when one product has several sale lines', async () => {
@@ -1427,6 +1516,28 @@ async function main() {
     await assert.rejects(buyStock([{ productId: sugar.id, qty: 2 }], 0), /amount/i)
     assert.equal(await cashBalance(), 0, 'a rejected purchase still moved money')
     assert.equal((await productByBarcode('6001234567892'))!.stockQty, 40)
+  })
+
+  await check('buying stock accepts kilograms for weight products', async () => {
+    await reset()
+    await importProducts(csvFile(WEIGHT_CSV))
+    const pork = (await productByBarcode('6001234567001'))!
+    const sugar = (await productByBarcode('6001234567018'))!
+    await buyStock([{ productId: pork.id, qty: 20.5 }], 1230000, 'Abattoir')
+    assert.equal(await cashBalance(), -1230000)
+    const after = (await productByBarcode('6001234567001'))!
+    assert.equal(after.stockQty, 120.5)
+    assert.equal(await ledgerSum(pork.id), 120.5)
+    const purchase = (await db.stockMovements.where('productId').equals(pork.id).toArray())
+      .find((m) => m.reason === 'purchase')
+    assert.equal(purchase?.delta, 20.5)
+
+    await assert.rejects(
+      buyStock([{ productId: sugar.id, qty: 1.5 }], 1000, 'bad unit buy'),
+      /greater than zero/i,
+    )
+    assert.equal(await cashBalance(), -1230000, 'rejected purchase moved cash')
+    assert.equal((await productByBarcode('6001234567018'))!.stockQty, 40)
   })
 
   console.log('accounting exports')

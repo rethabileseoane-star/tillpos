@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { db, withSyncMeta } from '@/db'
-import type { Product, StockMovement } from '@/db/types'
+import type { Product, StockMode, StockMovement } from '@/db/types'
 import { formatMaluti, parseAmount } from '@/domain/money'
+import { parseStockQuantity } from '@/domain/stock'
 import { isValidBarcode, normalizeBarcode } from '@/domain/barcode'
 import { queueEntity } from '@/sync/outbox'
 import { BarcodeScanSheet } from '@/features/scanner/BarcodeScanSheet'
@@ -20,6 +21,7 @@ export function ProductEditor({ product, onClose }: Props) {
   const [cost, setCost] = useState(
     product ? String((product.cost ?? product.price) / 100) : '',
   )
+  const [stockMode, setStockMode] = useState<StockMode>(product?.stockMode ?? 'unit')
   const [stock, setStock] = useState(product ? String(product.stockQty) : '0')
   const [threshold, setThreshold] = useState(
     product ? String(product.lowStockThreshold) : '0',
@@ -31,15 +33,20 @@ export function ProductEditor({ product, onClose }: Props) {
   const [scanOpen, setScanOpen] = useState(false)
   const nameRef = useRef<HTMLInputElement | null>(null)
 
+  const weightStock = stockMode === 'weight'
   const parsedPrice = parseAmount(price)
   const parsedCost = parseAmount(cost)
   const profit = parsedPrice !== null && parsedCost !== null ? parsedPrice - parsedCost : null
-  const parsedStock = stock.trim() === '' ? 0 : Number(stock)
-  const stockValid = Number.isFinite(parsedStock)
+  const parsedStock = stock.trim() === '' ? 0 : parseStockQuantity(stock, stockMode)
+  const parsedThreshold =
+    threshold.trim() === '' ? 0 : parseStockQuantity(threshold, stockMode)
+  const stockValid = parsedStock !== null
+  const thresholdValid = parsedThreshold !== null && parsedThreshold >= 0
   const allValid =
     name.trim().length > 0 &&
     parsedPrice !== null &&
     stockValid &&
+    thresholdValid &&
     barcodes.some((b) => isValidBarcode(normalizeBarcode(b)))
 
   const addBarcode = () => {
@@ -65,7 +72,7 @@ export function ProductEditor({ product, onClose }: Props) {
   }
 
   const save = async () => {
-    if (!allValid || parsedPrice === null) return
+    if (!allValid || parsedPrice === null || parsedStock === null) return
     setBusy(true)
     setError(null)
     try {
@@ -91,9 +98,10 @@ export function ProductEditor({ product, onClose }: Props) {
             details: details.trim() || undefined,
             price: parsedPrice,
             cost: parsedCost ?? parsedPrice,
-            lowStockThreshold: Math.max(0, Number(threshold) || 0),
+            lowStockThreshold: Math.max(0, parsedThreshold ?? 0),
             category: category.trim() || 'Uncategorised',
             stockQty: newStock,
+            stockMode,
           }) as Product
           await db.products.put(updated)
           await queueEntity('products', updated.id, 'upsert', updated)
@@ -118,9 +126,10 @@ export function ProductEditor({ product, onClose }: Props) {
             price: parsedPrice,
             cost: parsedCost ?? parsedPrice,
             stockQty: parsedStock,
-            lowStockThreshold: Math.max(0, Number(threshold) || 0),
+            lowStockThreshold: Math.max(0, parsedThreshold ?? 0),
             category: category.trim() || 'Uncategorised',
             active: true,
+            stockMode,
           }) as Product
           await db.products.put(created)
           await queueEntity('products', created.id, 'upsert', created)
@@ -258,9 +267,32 @@ export function ProductEditor({ product, onClose }: Props) {
             />
           </div>
 
+          <div>
+            <label className="label" htmlFor="pe-stock-mode">Stock type</label>
+            <select
+              id="pe-stock-mode"
+              className="field"
+              value={stockMode}
+              onChange={(e) => {
+                setStockMode(e.target.value === 'weight' ? 'weight' : 'unit')
+                setError(null)
+              }}
+            >
+              <option value="unit">Units (pieces)</option>
+              <option value="weight">Weight (kg)</option>
+            </select>
+            <p className="mt-1 text-[11px] leading-relaxed text-surface-600">
+              {weightStock
+                ? 'Tracked in kilograms. Stock can go down by weight, e.g. 1.5kg.'
+                : 'Tracked in whole units. Stock uses whole numbers only.'}
+            </p>
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="label" htmlFor="pe-price">Selling price (M)</label>
+              <label className="label" htmlFor="pe-price">
+                Selling price (M{weightStock ? ' per kg' : ''})
+              </label>
               <input
                 id="pe-price"
                 className="field font-mono"
@@ -274,7 +306,9 @@ export function ProductEditor({ product, onClose }: Props) {
               )}
             </div>
             <div>
-              <label className="label" htmlFor="pe-cost">Cost (M)</label>
+              <label className="label" htmlFor="pe-cost">
+                Cost (M{weightStock ? ' per kg' : ''})
+              </label>
               <input
                 id="pe-cost"
                 className="field font-mono"
@@ -284,14 +318,18 @@ export function ProductEditor({ product, onClose }: Props) {
                 placeholder="Same as price"
               />
               {parsedCost !== null && (
-                <p className="mt-1 text-xs text-surface-600">{formatMaluti(parsedCost)} each</p>
+                <p className="mt-1 text-xs text-surface-600">
+                  {formatMaluti(parsedCost)} {weightStock ? 'per kg' : 'each'}
+                </p>
               )}
             </div>
           </div>
 
           {parsedPrice !== null && parsedCost !== null && (
             <div className="glass-inset rounded-lg p-2">
-              <p className="text-[10px] uppercase tracking-wider text-surface-600 mb-1">Profit per unit</p>
+              <p className="text-[10px] uppercase tracking-wider text-surface-600 mb-1">
+                Profit per {weightStock ? 'kg' : 'unit'}
+              </p>
               <p className={`font-mono text-sm font-semibold ${
                 profit !== null && profit < 0 ? 'text-surface-700' : 'text-cyan-600'
               }`}>
@@ -313,24 +351,44 @@ export function ProductEditor({ product, onClose }: Props) {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="label" htmlFor="pe-stock">Stock</label>
+              <label className="label" htmlFor="pe-stock">
+                Stock{weightStock ? ' (kg)' : ''}
+              </label>
               <input
                 id="pe-stock"
                 className="field font-mono"
-                inputMode="numeric"
+                inputMode={weightStock ? 'decimal' : 'numeric'}
                 value={stock}
                 onChange={(e) => setStock(e.target.value)}
+                placeholder={weightStock ? '0.0' : '0'}
               />
+              {!stockValid && (
+                <p className="mt-1 text-[11px] text-surface-700">
+                  {weightStock
+                    ? 'Use kg with up to 3 decimals, e.g. 12.5'
+                    : 'Use a whole number'}
+                </p>
+              )}
             </div>
             <div>
-              <label className="label" htmlFor="pe-threshold">Low-stock alert at</label>
+              <label className="label" htmlFor="pe-threshold">
+                Low-stock alert at{weightStock ? ' (kg)' : ''}
+              </label>
               <input
                 id="pe-threshold"
                 className="field font-mono"
-                inputMode="numeric"
+                inputMode={weightStock ? 'decimal' : 'numeric'}
                 value={threshold}
                 onChange={(e) => setThreshold(e.target.value)}
+                placeholder="0"
               />
+              {!thresholdValid && (
+                <p className="mt-1 text-[11px] text-surface-700">
+                  {weightStock
+                    ? 'Use kg with up to 3 decimals, e.g. 5.5'
+                    : 'Use a whole number of zero or more'}
+                </p>
+              )}
             </div>
           </div>
 
@@ -359,7 +417,7 @@ export function ProductEditor({ product, onClose }: Props) {
         >
           {!allValid && !error && (
             <p className="mb-2 text-center text-[11px] text-surface-600">
-              Add a name, a price, and at least one barcode (4+ characters) to save.
+              Add a name, a price, valid stock and low-stock alert, and at least one barcode (4+ characters) to save.
             </p>
           )}
           <div className="flex gap-2">

@@ -2,9 +2,11 @@ import Papa from 'papaparse'
 import * as XLSX from 'xlsx'
 import { db, withSyncMeta } from '@/db'
 import { unparseSafe } from '@/domain/csv'
-import type { Product, ProductDraft } from '@/db/types'
+import type { Product, ProductDraft, StockMode } from '@/db/types'
 import { parseAmount, type Cents } from '@/domain/money'
 import { normalizeBarcode, isValidBarcode } from '@/domain/barcode'
+import { parseStockQuantity, stockModeOf } from '@/domain/stock'
+import { roundStock } from '@/domain/weight'
 import { queueEntity } from '@/sync/outbox'
 
 export interface ImportResult {
@@ -26,6 +28,19 @@ const COLUMN_ALIASES: Record<keyof ProductDraft | 'barcodes' | 'details' | 'barc
   stockQty: ['stock', 'qty', 'quantity', 'stock qty', 'on hand', 'count'],
   lowStockThreshold: ['low stock', 'lowstock', 'reorder', 'min', 'threshold'],
   category: ['category', 'cat', 'group', 'department', 'section'],
+  stockMode: ['stock mode', 'stockmode', 'stock type', 'sold by', 'tracking'],
+}
+
+function parseStockMode(raw: unknown): StockMode | null | 'invalid' {
+  const text = String(raw ?? '').trim().toLowerCase()
+  if (text === '') return null
+  if (['weight', 'weighed', 'kg', 'kgs', 'kilogram', 'kilograms', 'per kg'].includes(text)) {
+    return 'weight'
+  }
+  if (['unit', 'units', 'piece', 'pieces', 'each', 'whole'].includes(text)) {
+    return 'unit'
+  }
+  return 'invalid'
 }
 
 /** Accept the obvious header spellings so most files work with no mapping UI. */
@@ -94,6 +109,17 @@ function rowsToDrafts(rows: Record<string, unknown>[]): {
       return
     }
 
+    const stockMode = parseStockMode(get('stockMode'))
+    if (stockMode === 'invalid') {
+      errors.push({
+        row: rowNo,
+        barcode,
+        reason: `bad stock type "${String(get('stockMode') ?? '')}"`,
+      })
+      return
+    }
+    const trackingMode: StockMode = stockMode ?? 'unit'
+
     // `null` records that the file says nothing about stock. A missing column
     // must not be read as "set the stock to zero": re-importing a price list
     // would otherwise wipe every product's stock. A malformed figure is skipped
@@ -103,14 +129,23 @@ function rowsToDrafts(rows: Record<string, unknown>[]): {
       stockRaw === undefined || stockRaw === null ? '' : String(stockRaw).trim()
     let stockQty: number | null = null
     if (stockText !== '') {
-      const parsed = Number(stockText.replace(/,/g, ''))
-      if (!Number.isFinite(parsed)) {
+      const parsed = parseStockQuantity(
+        trackingMode === 'unit' ? stockText.replace(/,/g, '') : stockText,
+        trackingMode,
+      )
+      if (parsed === null) {
         errors.push({ row: rowNo, barcode, reason: `bad stock "${stockText}"` })
         return
       }
-      stockQty = Math.round(parsed)
+      stockQty = parsed
     }
     const thresholdRaw = get('lowStockThreshold')
+    const thresholdText =
+      thresholdRaw === undefined || thresholdRaw === null
+        ? ''
+        : String(thresholdRaw).trim()
+    const parsedThreshold =
+      thresholdText === '' ? null : parseStockQuantity(thresholdText, trackingMode)
 
     let cost: Cents | null = null
     if (headerMap['cost']) {
@@ -144,10 +179,9 @@ function rowsToDrafts(rows: Record<string, unknown>[]): {
       cost,
       stockQty,
       lowStockThreshold:
-        thresholdRaw === undefined || thresholdRaw === null || thresholdRaw === ''
-          ? null
-          : Math.max(0, Number(thresholdRaw) || 0),
+        thresholdText === '' ? null : Math.max(0, parsedThreshold ?? 0),
       category: String(get('category') ?? '').trim() || 'Uncategorised',
+      stockMode,
     })
   })
 
@@ -208,6 +242,7 @@ export async function importProducts(file: File): Promise<ImportResult> {
           stockQty: openingStock,
           cost: draft.cost ?? draft.price,
           lowStockThreshold: draft.lowStockThreshold ?? 0,
+          stockMode: draft.stockMode ?? 'unit',
           active: true,
         }) as Product
         await db.products.put(product)
@@ -242,6 +277,7 @@ export async function importProducts(file: File): Promise<ImportResult> {
         category: draft.category || existing.category,
         lowStockThreshold: draft.lowStockThreshold ?? existing.lowStockThreshold,
         stockQty: newStock,
+        stockMode: draft.stockMode ?? stockModeOf(existing),
         active: true,
       }) as Product
       await db.products.put(updated)
@@ -250,7 +286,7 @@ export async function importProducts(file: File): Promise<ImportResult> {
       if (stockChanged) {
         const movement = withSyncMeta(undefined, {
           productId: existing.id,
-          delta: newStock - existing.stockQty,
+          delta: roundStock(newStock - existing.stockQty),
           reason: 'import' as const,
           refId: null,
           note: `Reconciled from ${file.name}`,
@@ -278,6 +314,7 @@ export async function exportProductsCsv(): Promise<Blob> {
     stockQty: p.stockQty,
     lowStockThreshold: p.lowStockThreshold,
     category: p.category,
+    stockMode: stockModeOf(p),
   }))
   return new Blob([unparseSafe(rows)], { type: 'text/csv;charset=utf-8' })
 }
